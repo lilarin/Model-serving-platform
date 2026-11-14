@@ -1,0 +1,15 @@
+.env
+.venv/
+.idea/
+__pycache__/
+*.egg-info/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.pytest_cache/
+.playground/
+.superpowers/
+node_modules/
+dist/
+.tools/
+/docs/
