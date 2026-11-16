@@ -1,0 +1,6019 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Platform API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Register",
+        "operationId": "register_api_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Login",
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/api-keys": {
+      "get": {
+        "tags": [
+          "api keys"
+        ],
+        "summary": "List Keys",
+        "operationId": "list_keys_api_v1_api_keys_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApiKeyView"
+                  },
+                  "type": "array",
+                  "title": "Response List Keys Api V1 Api Keys Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "api keys"
+        ],
+        "summary": "Create Key",
+        "operationId": "create_key_api_v1_api_keys_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApiKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/api-keys/{key_id}": {
+      "delete": {
+        "tags": [
+          "api keys"
+        ],
+        "summary": "Revoke Key",
+        "operationId": "revoke_key_api_v1_api_keys__key_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tenants": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Tenants",
+        "operationId": "list_tenants_api_v1_admin_tenants_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TenantAccountView_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pricing": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Public Pricing",
+        "operationId": "public_pricing_api_v1_pricing_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicDeploymentPriceResponse"
+                  },
+                  "type": "array",
+                  "title": "Response Public Pricing Api V1 Pricing Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/billing/balance": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Balance",
+        "operationId": "balance_api_v1_billing_balance_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/billing/ledger": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Ledger",
+        "operationId": "ledger_api_v1_billing_ledger_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "expenses_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Expenses Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PublicLedgerResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/billing__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tenants/{tenant_id}/credits": {
+      "post": {
+        "tags": [
+          "admin billing"
+        ],
+        "summary": "Credit Tenant",
+        "operationId": "credit_tenant_api_v1_admin_tenants__tenant_id__credits_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/billing__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/deployments": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Deployments",
+        "operationId": "deployments_api_v1_deployments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DeploymentSummary_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/catalog__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Models",
+        "operationId": "models_api_v1_models_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ModelSummary_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/catalog__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{model_id}/versions": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Model Versions",
+        "operationId": "model_versions_api_v1_models__model_id__versions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ModelVersionSummary_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/catalog__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/model-runtimes": {
+      "get": {
+        "tags": [
+          "Catalog administration"
+        ],
+        "summary": "Model Runtimes",
+        "operationId": "model_runtimes_api_v1_admin_model_runtimes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminModelRuntimesView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/deployments/{deployment_id}/runtime": {
+      "put": {
+        "tags": [
+          "Catalog administration"
+        ],
+        "summary": "Configure Deployment Runtime",
+        "operationId": "configure_deployment_runtime_api_v1_admin_deployments__deployment_id__runtime_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "deployment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deployment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuntimeConfigurationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminModelRuntimeView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/catalog__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}": {
+      "get": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Get Task",
+        "operationId": "get_task_api_v1_tasks__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks": {
+      "get": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "List Tasks",
+        "operationId": "list_tasks_api_v1_tasks_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TaskHistoryItem_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Create Task",
+        "operationId": "create_task_api_v1_tasks_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/result": {
+      "get": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Get Task Result",
+        "operationId": "get_task_result_api_v1_tasks__task_id__result_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResultResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/try": {
+      "post": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Create Trial Task",
+        "operationId": "create_trial_task_api_v1_tasks_try_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Audit Events",
+        "operationId": "audit_events_api_v1_audit_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AuditEvent_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage/daily": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "summary": "Daily Usage",
+        "operationId": "daily_usage_api_v1_usage_daily_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DailyUsage"
+                  },
+                  "title": "Response Daily Usage Api V1 Usage Daily Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage/models": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "summary": "Usage Models",
+        "operationId": "usage_models_api_v1_usage_models_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UsageDeployment"
+                  },
+                  "title": "Response Usage Models Api V1 Usage Models Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage/costs": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "summary": "Usage Costs",
+        "operationId": "usage_costs_api_v1_usage_costs_get",
+        "parameters": [
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End Date"
+            }
+          },
+          {
+            "name": "deployment_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deployment Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageCostReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage/requests": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "summary": "Usage Requests",
+        "operationId": "usage_requests_api_v1_usage_requests_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          },
+          {
+            "name": "deployment_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deployment Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_UsageRequestDetail_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage/requests/{task_id}": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "summary": "Usage Request Detail",
+        "operationId": "usage_request_detail_api_v1_usage_requests__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageRequestDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/docs": {
+      "get": {
+        "tags": [
+          "Documentation"
+        ],
+        "summary": "Documentation",
+        "operationId": "documentation_api_v1_docs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocsDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "tags": [
+          "OpenAI"
+        ],
+        "summary": "List Models",
+        "operationId": "list_models_v1_models_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIModelList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/inference__HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/deployments": {
+      "get": {
+        "tags": [
+          "Catalog administration"
+        ],
+        "summary": "Admin Deployments",
+        "operationId": "admin_deployments_api_v1_admin_deployments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminDeploymentOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rates": {
+      "get": {
+        "tags": [
+          "admin billing"
+        ],
+        "summary": "Rates",
+        "operationId": "rates_api_v1_admin_rates_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RateResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tenant-wallets": {
+      "post": {
+        "tags": [
+          "admin billing"
+        ],
+        "summary": "Tenant Wallets",
+        "operationId": "tenant_wallets_api_v1_admin_tenant_wallets_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminWalletSummariesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminWalletSummaryResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/deployments/{deployment_id}/rate": {
+      "put": {
+        "tags": [
+          "admin billing"
+        ],
+        "summary": "Update Rate",
+        "operationId": "update_rate_api_v1_admin_deployments__deployment_id__rate_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "deployment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deployment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiKeyCreated": {
+        "properties": {
+          "key_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Key Id"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key_id",
+          "expires_at",
+          "revoked_at",
+          "api_key"
+        ],
+        "title": "ApiKeyCreated"
+      },
+      "ApiKeyView": {
+        "properties": {
+          "key_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Key Id"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key_id",
+          "expires_at",
+          "revoked_at"
+        ],
+        "title": "ApiKeyView"
+      },
+      "AuthResponse": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "role",
+          "tenant_id"
+        ],
+        "title": "AuthResponse"
+      },
+      "CreateApiKeyRequest": {
+        "properties": {
+          "expires_in_days": {
+            "type": "integer",
+            "maximum": 3650,
+            "exclusiveMinimum": 0,
+            "title": "Expires In Days",
+            "default": 365
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CreateApiKeyRequest"
+      },
+      "CredentialRejected": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "kind": {
+            "type": "string",
+            "const": "rejected",
+            "title": "Kind"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/CredentialRejectionReason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "kind",
+          "reason"
+        ],
+        "title": "CredentialRejected"
+      },
+      "CredentialRejectionReason": {
+        "type": "string",
+        "enum": [
+          "invalid",
+          "expired",
+          "revoked"
+        ],
+        "title": "CredentialRejectionReason"
+      },
+      "CredentialResolveRequest": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "credential": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Credential"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "credential"
+        ],
+        "title": "CredentialResolveRequest"
+      },
+      "CredentialResolved": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "kind": {
+            "type": "string",
+            "const": "resolved",
+            "title": "Kind"
+          },
+          "credential_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Credential Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "role": {
+            "$ref": "#/components/schemas/CredentialRole"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "kind",
+          "credential_id",
+          "account_id",
+          "tenant_id",
+          "role",
+          "expires_at"
+        ],
+        "title": "CredentialResolved"
+      },
+      "CredentialRole": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "client",
+          "worker"
+        ],
+        "title": "CredentialRole"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LoginRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest"
+      },
+      "Page_TenantWalletView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TenantAccountView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "title": "Page[TenantAccountView]"
+      },
+      "RegisterRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "RegisterRequest"
+      },
+      "ServiceSuccess_Annotated_Union_CredentialResolved__CredentialRejected___FieldInfo_annotation_NoneType__required_True__discriminator__kind____": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CredentialResolved"
+              },
+              {
+                "$ref": "#/components/schemas/CredentialRejected"
+              }
+            ],
+            "title": "Data",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "rejected": "#/components/schemas/CredentialRejected",
+                "resolved": "#/components/schemas/CredentialResolved"
+              }
+            }
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[Annotated[Union[CredentialResolved, CredentialRejected], FieldInfo(annotation=NoneType, required=True, discriminator='kind')]]"
+      },
+      "ServiceSuccess_TenantAccountLookupResponse_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/TenantAccountLookupResponse"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[TenantAccountLookupResponse]"
+      },
+      "TenantAccountLookupResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TenantAccountResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "account"
+        ],
+        "title": "TenantAccountLookupResponse"
+      },
+      "TenantAccountResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "tenant_id",
+          "email"
+        ],
+        "title": "TenantAccountResponse"
+      },
+      "TenantWalletView": {
+        "type": "object",
+        "title": "TenantAccountView",
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "email"
+        ]
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "AdminDeploymentPriceResponse": {
+        "properties": {
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "deployment_name": {
+            "type": "string",
+            "title": "Deployment Name"
+          },
+          "input_eur_per_million": {
+            "type": "string",
+            "title": "Input Eur Per Million"
+          },
+          "output_eur_per_million": {
+            "type": "string",
+            "title": "Output Eur Per Million"
+          },
+          "is_public": {
+            "type": "boolean",
+            "title": "Is Public"
+          },
+          "is_configured": {
+            "type": "boolean",
+            "title": "Is Configured"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deployment_id",
+          "deployment_name",
+          "input_eur_per_million",
+          "output_eur_per_million",
+          "is_public",
+          "is_configured"
+        ],
+        "title": "AdminDeploymentPriceResponse"
+      },
+      "AdminTenantCreditResponse": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "available_eur": {
+            "type": "string",
+            "title": "Available Eur"
+          },
+          "reserved_eur": {
+            "type": "string",
+            "title": "Reserved Eur"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "email",
+          "available_eur",
+          "reserved_eur"
+        ],
+        "title": "AdminTenantCreditResponse"
+      },
+      "BalanceResponse": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "available_eur": {
+            "type": "string",
+            "title": "Available Eur"
+          },
+          "reserved_eur": {
+            "type": "string",
+            "title": "Reserved Eur"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "available_eur",
+          "reserved_eur",
+          "updated_at"
+        ],
+        "title": "BalanceResponse"
+      },
+      "BillableReservation": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "kind": {
+            "type": "string",
+            "const": "billable_reserved",
+            "title": "Kind"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "reserved_eur": {
+            "type": "string",
+            "title": "Reserved Eur"
+          },
+          "input_rate_eur_per_million": {
+            "type": "string",
+            "title": "Input Rate Eur Per Million"
+          },
+          "output_rate_eur_per_million": {
+            "type": "string",
+            "title": "Output Rate Eur Per Million"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "kind",
+          "task_id",
+          "tenant_id",
+          "reserved_eur",
+          "input_rate_eur_per_million",
+          "output_rate_eur_per_million"
+        ],
+        "title": "BillableReservation"
+      },
+      "BillableReserveRequest": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "operation": {
+            "type": "string",
+            "const": "billable",
+            "title": "Operation"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Input Tokens"
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Max Output Tokens"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "operation",
+          "task_id",
+          "tenant_id",
+          "deployment_id",
+          "input_tokens",
+          "max_output_tokens"
+        ],
+        "title": "BillableReserveRequest"
+      },
+      "CreditRequest": {
+        "properties": {
+          "amount_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount Eur"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount_eur"
+        ],
+        "title": "CreditRequest"
+      },
+      "DeploymentRate": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "input_eur_per_million": {
+            "type": "string",
+            "title": "Input Eur Per Million"
+          },
+          "output_eur_per_million": {
+            "type": "string",
+            "title": "Output Eur Per Million"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "deployment_id",
+          "input_eur_per_million",
+          "output_eur_per_million",
+          "updated_at"
+        ],
+        "title": "DeploymentRate"
+      },
+      "billing__HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/billing__ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "InferenceFailureCode": {
+        "type": "string",
+        "enum": [
+          "incompatible_configuration",
+          "engine_unavailable",
+          "inference_timeout",
+          "engine_error",
+          "queue_timeout",
+          "attempts_exhausted"
+        ],
+        "title": "InferenceFailureCode"
+      },
+      "InferenceTaskFailed": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "event_type": {
+            "type": "string",
+            "const": "inference.task_failed.v1",
+            "title": "Event Type"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "failure_code": {
+            "$ref": "#/components/schemas/InferenceFailureCode"
+          },
+          "failed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Failed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "event_type",
+          "event_id",
+          "task_id",
+          "tenant_id",
+          "failure_code",
+          "failed_at"
+        ],
+        "title": "InferenceTaskFailed"
+      },
+      "InferenceTaskSucceeded": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "event_type": {
+            "type": "string",
+            "const": "inference.task_succeeded.v1",
+            "title": "Event Type"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Output Tokens"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Completed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "event_type",
+          "event_id",
+          "task_id",
+          "tenant_id",
+          "input_tokens",
+          "output_tokens",
+          "completed_at"
+        ],
+        "title": "InferenceTaskSucceeded"
+      },
+      "LedgerResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "amount_eur": {
+            "type": "string",
+            "title": "Amount Eur"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "kind",
+          "amount_eur",
+          "created_at"
+        ],
+        "title": "LedgerResponse"
+      },
+      "Page_PublicLedgerResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicLedgerResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "title": "Page[PublicLedgerResponse]"
+      },
+      "PublicDeploymentPriceResponse": {
+        "properties": {
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "deployment_name": {
+            "type": "string",
+            "title": "Deployment Name"
+          },
+          "input_eur_per_million": {
+            "type": "string",
+            "title": "Input Eur Per Million"
+          },
+          "output_eur_per_million": {
+            "type": "string",
+            "title": "Output Eur Per Million"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deployment_id",
+          "deployment_name",
+          "input_eur_per_million",
+          "output_eur_per_million"
+        ],
+        "title": "PublicDeploymentPriceResponse"
+      },
+      "PublicLedgerResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "string",
+                "const": "account"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "amount_eur": {
+            "type": "string",
+            "title": "Amount Eur"
+          },
+          "available_delta_eur": {
+            "type": "string",
+            "title": "Available Delta Eur"
+          },
+          "reserved_delta_eur": {
+            "type": "string",
+            "title": "Reserved Delta Eur"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "kind",
+          "amount_eur",
+          "available_delta_eur",
+          "reserved_delta_eur",
+          "input_tokens",
+          "output_tokens",
+          "created_at"
+        ],
+        "title": "PublicLedgerResponse"
+      },
+      "RateUpdate": {
+        "properties": {
+          "input_eur_per_million": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Input Eur Per Million"
+          },
+          "output_eur_per_million": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Output Eur Per Million"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "input_eur_per_million",
+          "output_eur_per_million"
+        ],
+        "title": "RateUpdate"
+      },
+      "ReservationOperation": {
+        "type": "string",
+        "enum": [
+          "billable",
+          "trial"
+        ],
+        "title": "ReservationOperation"
+      },
+      "ReservationRejected": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "kind": {
+            "type": "string",
+            "const": "rejected",
+            "title": "Kind"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/ReservationOperation"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReservationRejectionReason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "kind",
+          "operation",
+          "task_id",
+          "reason"
+        ],
+        "title": "ReservationRejected"
+      },
+      "ReservationRejectionReason": {
+        "type": "string",
+        "enum": [
+          "insufficient_balance",
+          "daily_trial_limit_reached",
+          "deployment_rate_not_configured"
+        ],
+        "title": "ReservationRejectionReason"
+      },
+      "ServiceSuccess_Annotated_Union_BillableReservation__TrialReservation__ReservationRejected___FieldInfo_annotation_NoneType__required_True__discriminator__kind____": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BillableReservation"
+              },
+              {
+                "$ref": "#/components/schemas/TrialReservation"
+              },
+              {
+                "$ref": "#/components/schemas/ReservationRejected"
+              }
+            ],
+            "title": "Data",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "billable_reserved": "#/components/schemas/BillableReservation",
+                "rejected": "#/components/schemas/ReservationRejected",
+                "trial_reserved": "#/components/schemas/TrialReservation"
+              }
+            }
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[Annotated[Union[BillableReservation, TrialReservation, ReservationRejected], FieldInfo(annotation=NoneType, required=True, discriminator='kind')]]"
+      },
+      "ServiceSuccess_BalanceResponse_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/BalanceResponse"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[BalanceResponse]"
+      },
+      "ServiceSuccess_NoneType_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "type": "null",
+            "title": "Data"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[NoneType]"
+      },
+      "ServiceSuccess_TenantWalletSummariesResponse_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/TenantWalletSummariesResponse"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[TenantWalletSummariesResponse]"
+      },
+      "ServiceSuccess_list_DeploymentRate__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/DeploymentRate"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[list[DeploymentRate]]"
+      },
+      "ServiceSuccess_list_LedgerResponse__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerResponse"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[list[LedgerResponse]]"
+      },
+      "TenantRegistered": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "event_type": {
+            "type": "string",
+            "const": "identity.tenant_registered.v1",
+            "title": "Event Type"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "event_type",
+          "event_id",
+          "account_id",
+          "tenant_id",
+          "occurred_at"
+        ],
+        "title": "TenantRegistered"
+      },
+      "TenantWalletSummariesRequest": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "tenant_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Tenant Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "tenant_ids"
+        ],
+        "title": "TenantWalletSummariesRequest"
+      },
+      "TenantWalletSummariesResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "wallets": {
+            "items": {
+              "$ref": "#/components/schemas/TenantWalletSummary"
+            },
+            "type": "array",
+            "title": "Wallets"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "wallets"
+        ],
+        "title": "TenantWalletSummariesResponse"
+      },
+      "TenantWalletSummary": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "available_eur": {
+            "type": "string",
+            "title": "Available Eur"
+          },
+          "reserved_eur": {
+            "type": "string",
+            "title": "Reserved Eur"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "tenant_id",
+          "available_eur",
+          "reserved_eur"
+        ],
+        "title": "TenantWalletSummary"
+      },
+      "TrialReservation": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "kind": {
+            "type": "string",
+            "const": "trial_reserved",
+            "title": "Kind"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "usage_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Usage Date"
+          },
+          "daily_request_limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Daily Request Limit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "kind",
+          "task_id",
+          "tenant_id",
+          "usage_date",
+          "daily_request_limit"
+        ],
+        "title": "TrialReservation"
+      },
+      "TrialReserveRequest": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "operation": {
+            "type": "string",
+            "const": "trial",
+            "title": "Operation"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "operation",
+          "task_id",
+          "tenant_id",
+          "deployment_id"
+        ],
+        "title": "TrialReserveRequest"
+      },
+      "billing__ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "AdapterSupport": {
+        "type": "string",
+        "enum": [
+          "none",
+          "lora"
+        ],
+        "title": "AdapterSupport"
+      },
+      "AdminDeploymentDirectoryResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "deployments": {
+            "items": {
+              "$ref": "#/components/schemas/AdminDeploymentReference"
+            },
+            "type": "array",
+            "title": "Deployments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "deployments"
+        ],
+        "title": "AdminDeploymentDirectoryResponse"
+      },
+      "AdminDeploymentReference": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "is_public": {
+            "type": "boolean",
+            "title": "Is Public"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "deployment_id",
+          "name",
+          "is_public"
+        ],
+        "title": "AdminDeploymentReference"
+      },
+      "AdminModelRuntimeView": {
+        "properties": {
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "deployment_name": {
+            "type": "string",
+            "title": "Deployment Name"
+          },
+          "deployment_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Revision Id"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "replicas": {
+            "type": "integer",
+            "title": "Replicas"
+          },
+          "gpu_memory_gib": {
+            "type": "string",
+            "title": "Gpu Memory Gib"
+          },
+          "rollout_gpu_memory_gib": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rollout Gpu Memory Gib"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ModelRuntimeState"
+          },
+          "error_message": {
+            "type": "string",
+            "title": "Error Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deployment_id",
+          "deployment_name",
+          "deployment_revision_id",
+          "enabled",
+          "replicas",
+          "gpu_memory_gib",
+          "rollout_gpu_memory_gib",
+          "state",
+          "error_message"
+        ],
+        "title": "AdminModelRuntimeView"
+      },
+      "AdminModelRuntimesView": {
+        "properties": {
+          "gpu_memory": {
+            "$ref": "#/components/schemas/GpuMemoryView"
+          },
+          "deployments": {
+            "items": {
+              "$ref": "#/components/schemas/AdminModelRuntimeView"
+            },
+            "type": "array",
+            "title": "Deployments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gpu_memory",
+          "deployments"
+        ],
+        "title": "AdminModelRuntimesView"
+      },
+      "DeploymentDirectoryResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "deployments": {
+            "items": {
+              "$ref": "#/components/schemas/DeploymentReference"
+            },
+            "type": "array",
+            "title": "Deployments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "deployments"
+        ],
+        "title": "DeploymentDirectoryResponse"
+      },
+      "DeploymentInferenceSnapshot": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "deployment_name": {
+            "type": "string",
+            "title": "Deployment Name"
+          },
+          "deployment_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Revision Id"
+          },
+          "model_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Model Version Id"
+          },
+          "artifact_revision": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Artifact Revision"
+          },
+          "model_identifier": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Model Identifier"
+          },
+          "runtime": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadyRuntime"
+              },
+              {
+                "$ref": "#/components/schemas/UnavailableRuntime"
+              }
+            ],
+            "title": "Runtime",
+            "discriminator": {
+              "propertyName": "readiness",
+              "mapping": {
+                "not_ready": "#/components/schemas/UnavailableRuntime",
+                "ready": "#/components/schemas/ReadyRuntime"
+              }
+            }
+          },
+          "max_input_characters": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Max Input Characters"
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Max Output Tokens"
+          },
+          "max_temperature": {
+            "type": "number",
+            "minimum": 0,
+            "title": "Max Temperature"
+          },
+          "streaming": {
+            "type": "boolean",
+            "title": "Streaming"
+          },
+          "adapter_support": {
+            "$ref": "#/components/schemas/AdapterSupport"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "deployment_id",
+          "deployment_name",
+          "deployment_revision_id",
+          "model_version_id",
+          "artifact_revision",
+          "model_identifier",
+          "runtime",
+          "max_input_characters",
+          "max_output_tokens",
+          "max_temperature",
+          "streaming",
+          "adapter_support"
+        ],
+        "title": "DeploymentInferenceSnapshot"
+      },
+      "DeploymentReference": {
+        "properties": {
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/DeploymentCapabilities"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deployment_id",
+          "name",
+          "capabilities"
+        ],
+        "title": "DeploymentReference"
+      },
+      "DeploymentSummary": {
+        "properties": {
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "current_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Current Revision Id"
+          },
+          "model_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Model Version Id"
+          },
+          "generation_limits": {
+            "$ref": "#/components/schemas/GenerationLimits"
+          },
+          "generation_defaults": {
+            "$ref": "#/components/schemas/GenerationDefaults"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/app__schemas__deployment__DeploymentCapabilities"
+          },
+          "adapter_support": {
+            "type": "string",
+            "title": "Adapter Support"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deployment_id",
+          "name",
+          "current_revision_id",
+          "model_version_id",
+          "generation_limits",
+          "generation_defaults",
+          "capabilities",
+          "adapter_support"
+        ],
+        "title": "DeploymentSummary"
+      },
+      "GenerationDefaults": {
+        "properties": {
+          "max_output_tokens": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Max Output Tokens"
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "title": "Temperature"
+          }
+        },
+        "type": "object",
+        "required": [
+          "max_output_tokens",
+          "temperature"
+        ],
+        "title": "GenerationDefaults"
+      },
+      "GenerationLimits": {
+        "properties": {
+          "max_input_characters": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Max Input Characters"
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Max Output Tokens"
+          },
+          "max_temperature": {
+            "type": "number",
+            "minimum": 0,
+            "title": "Max Temperature"
+          }
+        },
+        "type": "object",
+        "required": [
+          "max_input_characters",
+          "max_output_tokens",
+          "max_temperature"
+        ],
+        "title": "GenerationLimits"
+      },
+      "GpuMemoryView": {
+        "properties": {
+          "total_bytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Total Bytes"
+          },
+          "free_bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Free Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_bytes",
+          "free_bytes"
+        ],
+        "title": "GpuMemoryView"
+      },
+      "catalog__HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/catalog__ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ModelRuntimeInstance": {
+        "properties": {
+          "deployment_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Revision Id"
+          },
+          "runtime_name": {
+            "type": "string",
+            "title": "Runtime Name"
+          },
+          "service_name": {
+            "type": "string",
+            "title": "Service Name"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "replicas": {
+            "type": "integer",
+            "title": "Replicas"
+          },
+          "gpu_memory_utilization": {
+            "type": "number",
+            "title": "Gpu Memory Utilization"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ModelRuntimeState"
+          },
+          "error_message": {
+            "type": "string",
+            "title": "Error Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deployment_revision_id",
+          "runtime_name",
+          "service_name",
+          "endpoint",
+          "enabled",
+          "replicas",
+          "gpu_memory_utilization",
+          "state",
+          "error_message"
+        ],
+        "title": "ModelRuntimeInstance"
+      },
+      "ModelRuntimeState": {
+        "type": "string",
+        "enum": [
+          "stopped",
+          "disabled",
+          "starting",
+          "ready",
+          "stopping",
+          "failed"
+        ],
+        "title": "ModelRuntimeState"
+      },
+      "ModelSummary": {
+        "properties": {
+          "model_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Model Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_id",
+          "name"
+        ],
+        "title": "ModelSummary"
+      },
+      "ModelVersionSummary": {
+        "properties": {
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Version Id"
+          },
+          "model_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Model Id"
+          },
+          "artifact_revision": {
+            "type": "string",
+            "title": "Artifact Revision"
+          },
+          "registry_name": {
+            "type": "string",
+            "title": "Registry Name"
+          },
+          "registry_version": {
+            "type": "string",
+            "title": "Registry Version"
+          },
+          "source_uri": {
+            "type": "string",
+            "title": "Source Uri"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version_id",
+          "model_id",
+          "artifact_revision",
+          "registry_name",
+          "registry_version",
+          "source_uri"
+        ],
+        "title": "ModelVersionSummary"
+      },
+      "Page_DeploymentSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeploymentSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "title": "Page[DeploymentSummary]"
+      },
+      "Page_ModelSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ModelSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "title": "Page[ModelSummary]"
+      },
+      "Page_ModelVersionSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ModelVersionSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "title": "Page[ModelVersionSummary]"
+      },
+      "ReadyRuntime": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "readiness": {
+            "type": "string",
+            "const": "ready",
+            "title": "Readiness"
+          },
+          "endpoint": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Endpoint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "readiness",
+          "endpoint"
+        ],
+        "title": "ReadyRuntime"
+      },
+      "RuntimeActivationRequest": {
+        "properties": {
+          "deployment_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Revision Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deployment_revision_id"
+        ],
+        "title": "RuntimeActivationRequest"
+      },
+      "RuntimeActivationResponse": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/ModelRuntimeState"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint",
+            "default": ""
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "RuntimeActivationResponse"
+      },
+      "RuntimeConfigurationRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "replicas": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Replicas"
+          },
+          "gpu_memory_gib": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Gpu Memory Gib"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "replicas",
+          "gpu_memory_gib"
+        ],
+        "title": "RuntimeConfigurationRequest"
+      },
+      "RuntimeTokenizeRequest": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "deployment_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Revision Id"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/TokenizationMessage"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Messages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "deployment_revision_id",
+          "messages"
+        ],
+        "title": "RuntimeTokenizeRequest"
+      },
+      "RuntimeTokenizeResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "count"
+        ],
+        "title": "RuntimeTokenizeResponse"
+      },
+      "ServiceSuccess_AdminDeploymentDirectoryResponse_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminDeploymentDirectoryResponse"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[AdminDeploymentDirectoryResponse]"
+      },
+      "ServiceSuccess_DeploymentDirectoryResponse_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeploymentDirectoryResponse"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[DeploymentDirectoryResponse]"
+      },
+      "ServiceSuccess_DeploymentInferenceSnapshot_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeploymentInferenceSnapshot"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[DeploymentInferenceSnapshot]"
+      },
+      "ServiceSuccess_GpuMemoryView_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/GpuMemoryView"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[GpuMemoryView]"
+      },
+      "ServiceSuccess_ModelRuntimeInstance_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/ModelRuntimeInstance"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[ModelRuntimeInstance]"
+      },
+      "ServiceSuccess_Page_DeploymentSummary__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/Page_DeploymentSummary_"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[Page[DeploymentSummary]]"
+      },
+      "ServiceSuccess_RuntimeActivationResponse_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/RuntimeActivationResponse"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[RuntimeActivationResponse]"
+      },
+      "ServiceSuccess_RuntimeTokenizeResponse_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/RuntimeTokenizeResponse"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "ServiceSuccess[RuntimeTokenizeResponse]"
+      },
+      "TokenizationMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "TokenizationMessage"
+      },
+      "UnavailableRuntime": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Contract Version"
+          },
+          "readiness": {
+            "type": "string",
+            "const": "not_ready",
+            "title": "Readiness"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "readiness"
+        ],
+        "title": "UnavailableRuntime"
+      },
+      "catalog__ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "DeploymentCapabilities": {
+        "properties": {
+          "temperature": {
+            "type": "boolean",
+            "title": "Temperature"
+          },
+          "streaming": {
+            "type": "boolean",
+            "title": "Streaming"
+          },
+          "reasoning_effort": {
+            "type": "boolean",
+            "title": "Reasoning Effort"
+          },
+          "tools": {
+            "type": "boolean",
+            "title": "Tools"
+          },
+          "structured_output": {
+            "type": "boolean",
+            "title": "Structured Output"
+          },
+          "multimodal": {
+            "type": "boolean",
+            "title": "Multimodal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "temperature",
+          "streaming",
+          "reasoning_effort",
+          "tools",
+          "structured_output",
+          "multimodal"
+        ],
+        "title": "DeploymentCapabilities"
+      },
+      "app__schemas__deployment__DeploymentCapabilities": {
+        "properties": {
+          "temperature": {
+            "type": "boolean",
+            "title": "Temperature"
+          },
+          "streaming": {
+            "type": "boolean",
+            "title": "Streaming"
+          },
+          "reasoning_effort": {
+            "type": "boolean",
+            "title": "Reasoning Effort"
+          },
+          "tools": {
+            "type": "boolean",
+            "title": "Tools"
+          },
+          "structured_output": {
+            "type": "boolean",
+            "title": "Structured Output"
+          },
+          "multimodal": {
+            "type": "boolean",
+            "title": "Multimodal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "temperature",
+          "streaming",
+          "reasoning_effort",
+          "tools",
+          "structured_output",
+          "multimodal"
+        ],
+        "title": "DeploymentCapabilities"
+      },
+      "AuditEvent": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "aggregate_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Aggregate Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "event_type",
+          "aggregate_id",
+          "created_at"
+        ],
+        "title": "AuditEvent"
+      },
+      "ChatCompletionChoice": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "const": 0,
+            "title": "Index",
+            "default": 0
+          },
+          "message": {
+            "$ref": "#/components/schemas/ChatCompletionMessage"
+          },
+          "finish_reason": {
+            "type": "string",
+            "const": "stop",
+            "title": "Finish Reason",
+            "default": "stop"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "ChatCompletionChoice"
+      },
+      "ChatCompletionMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "const": "assistant",
+            "title": "Role",
+            "default": "assistant"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "ChatCompletionMessage"
+      },
+      "ChatCompletionRequest": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Model"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Messages"
+          },
+          "max_completion_tokens": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Max Completion Tokens",
+            "default": 128
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "title": "Temperature",
+            "default": 0.2
+          },
+          "stream": {
+            "type": "boolean",
+            "title": "Stream",
+            "description": "Return generated tokens as Server-Sent Events when true.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "messages"
+        ],
+        "title": "ChatCompletionRequest"
+      },
+      "ChatCompletionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "object": {
+            "type": "string",
+            "const": "chat.completion",
+            "title": "Object",
+            "default": "chat.completion"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/ChatCompletionChoice"
+            },
+            "type": "array",
+            "title": "Choices"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/ChatCompletionUsage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created",
+          "model",
+          "choices",
+          "usage"
+        ],
+        "title": "ChatCompletionResponse"
+      },
+      "ChatCompletionUsage": {
+        "properties": {
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          },
+          "total_tokens": {
+            "type": "integer",
+            "title": "Total Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt_tokens",
+          "completion_tokens",
+          "total_tokens"
+        ],
+        "title": "ChatCompletionUsage"
+      },
+      "ChatInput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "chat",
+            "title": "Kind"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Messages"
+          },
+          "stream": {
+            "type": "boolean",
+            "title": "Stream",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "messages"
+        ],
+        "title": "ChatInput"
+      },
+      "ChatMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatMessage"
+      },
+      "CreateTaskRequest": {
+        "properties": {
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "input": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TextInput"
+              },
+              {
+                "$ref": "#/components/schemas/ChatInput"
+              }
+            ],
+            "title": "Input",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "chat": "#/components/schemas/ChatInput",
+                "text": "#/components/schemas/TextInput"
+              }
+            }
+          },
+          "generation": {
+            "$ref": "#/components/schemas/GenerationParameters"
+          },
+          "adapter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NoAdapter"
+              },
+              {
+                "$ref": "#/components/schemas/LoraAdapter"
+              }
+            ],
+            "title": "Adapter",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "lora": "#/components/schemas/LoraAdapter",
+                "none": "#/components/schemas/NoAdapter"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deployment_id",
+          "input",
+          "generation",
+          "adapter"
+        ],
+        "title": "CreateTaskRequest"
+      },
+      "DailyUsage": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "requests": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Requests"
+          },
+          "trial_requests": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Trial Requests"
+          },
+          "charged_eur": {
+            "type": "string",
+            "title": "Charged Eur"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "requests",
+          "trial_requests",
+          "charged_eur"
+        ],
+        "title": "DailyUsage"
+      },
+      "DocsCard": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "body"
+        ],
+        "title": "DocsCard"
+      },
+      "DocsCodeBlock": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "language",
+          "content"
+        ],
+        "title": "DocsCodeBlock"
+      },
+      "DocsDocument": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "eyebrow": {
+            "type": "string",
+            "title": "Eyebrow"
+          },
+          "intro": {
+            "type": "string",
+            "title": "Intro"
+          },
+          "navigation": {
+            "items": {
+              "$ref": "#/components/schemas/DocsNavigationItem"
+            },
+            "type": "array",
+            "title": "Navigation"
+          },
+          "quickstart": {
+            "$ref": "#/components/schemas/DocsSection"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/DocsSection"
+            },
+            "type": "array",
+            "title": "Sections"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/DocsCard"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "frameworks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Frameworks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "eyebrow",
+          "intro",
+          "navigation",
+          "quickstart",
+          "sections",
+          "capabilities",
+          "languages",
+          "frameworks"
+        ],
+        "title": "DocsDocument"
+      },
+      "DocsNavigationItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "group"
+        ],
+        "title": "DocsNavigationItem"
+      },
+      "DocsSection": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "eyebrow": {
+            "type": "string",
+            "title": "Eyebrow"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/DocsCard"
+            },
+            "type": "array",
+            "title": "Cards",
+            "default": []
+          },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocsCodeBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "eyebrow",
+          "title",
+          "body"
+        ],
+        "title": "DocsSection"
+      },
+      "GenerationParameters": {
+        "properties": {
+          "max_output_tokens": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Max Output Tokens"
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "title": "Temperature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "max_output_tokens",
+          "temperature"
+        ],
+        "title": "GenerationParameters"
+      },
+      "inference__HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/inference__ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LoraAdapter": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "lora",
+            "title": "Kind"
+          },
+          "adapter_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Adapter Version Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "adapter_version_id"
+        ],
+        "title": "LoraAdapter"
+      },
+      "NoAdapter": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "none",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "NoAdapter"
+      },
+      "OpenAIModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "object": {
+            "type": "string",
+            "const": "model",
+            "title": "Object",
+            "default": "model"
+          },
+          "owned_by": {
+            "type": "string",
+            "const": "platform",
+            "title": "Owned By",
+            "default": "platform"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/DeploymentCapabilities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "capabilities"
+        ],
+        "title": "OpenAIModel"
+      },
+      "OpenAIModelList": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "list",
+            "title": "Object",
+            "default": "list"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/OpenAIModel"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "OpenAIModelList"
+      },
+      "Page_AuditEvent_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEvent"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "title": "Page[AuditEvent]"
+      },
+      "Page_TaskHistoryItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskHistoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "title": "Page[TaskHistoryItem]"
+      },
+      "Page_UsageRequestDetail_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsageRequestDetail"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "title": "Page[UsageRequestDetail]"
+      },
+      "TaskAccepted": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TaskState"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Accepted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "state",
+          "accepted_at"
+        ],
+        "title": "TaskAccepted"
+      },
+      "TaskHistoryFailed": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "failed",
+            "title": "State"
+          },
+          "code": {
+            "type": "string",
+            "const": "internal_error",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Completed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "code",
+          "message",
+          "completed_at"
+        ],
+        "title": "TaskHistoryFailed"
+      },
+      "TaskHistoryItem": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Accepted At"
+          },
+          "deployment_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Revision Id"
+          },
+          "model_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Model Version Id"
+          },
+          "adapter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NoAdapter"
+              },
+              {
+                "$ref": "#/components/schemas/LoraAdapter"
+              }
+            ],
+            "title": "Adapter",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "lora": "#/components/schemas/LoraAdapter",
+                "none": "#/components/schemas/NoAdapter"
+              }
+            }
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskHistoryQueued"
+              },
+              {
+                "$ref": "#/components/schemas/TaskHistoryRunning"
+              },
+              {
+                "$ref": "#/components/schemas/TaskHistorySucceeded"
+              },
+              {
+                "$ref": "#/components/schemas/TaskHistoryFailed"
+              }
+            ],
+            "title": "Status",
+            "discriminator": {
+              "propertyName": "state",
+              "mapping": {
+                "failed": "#/components/schemas/TaskHistoryFailed",
+                "queued": "#/components/schemas/TaskHistoryQueued",
+                "running": "#/components/schemas/TaskHistoryRunning",
+                "succeeded": "#/components/schemas/TaskHistorySucceeded"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "accepted_at",
+          "deployment_revision_id",
+          "model_version_id",
+          "adapter",
+          "status"
+        ],
+        "title": "TaskHistoryItem"
+      },
+      "TaskHistoryQueued": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "queued",
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "TaskHistoryQueued"
+      },
+      "TaskHistoryRunning": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "running",
+            "title": "State"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "worker_id": {
+            "type": "string",
+            "title": "Worker Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "attempt",
+          "worker_id"
+        ],
+        "title": "TaskHistoryRunning"
+      },
+      "TaskHistorySucceeded": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "succeeded",
+            "title": "State"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Completed At"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TaskHistoryUsage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "output",
+          "completed_at",
+          "usage"
+        ],
+        "title": "TaskHistorySucceeded"
+      },
+      "TaskHistoryUsage": {
+        "properties": {
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt_tokens",
+          "completion_tokens"
+        ],
+        "title": "TaskHistoryUsage"
+      },
+      "TaskResponse": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskHistoryQueued"
+              },
+              {
+                "$ref": "#/components/schemas/TaskHistoryRunning"
+              },
+              {
+                "$ref": "#/components/schemas/TaskHistorySucceeded"
+              },
+              {
+                "$ref": "#/components/schemas/TaskHistoryFailed"
+              }
+            ],
+            "title": "Status",
+            "discriminator": {
+              "propertyName": "state",
+              "mapping": {
+                "failed": "#/components/schemas/TaskHistoryFailed",
+                "queued": "#/components/schemas/TaskHistoryQueued",
+                "running": "#/components/schemas/TaskHistoryRunning",
+                "succeeded": "#/components/schemas/TaskHistorySucceeded"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "deployment_id",
+          "status"
+        ],
+        "title": "TaskResponse"
+      },
+      "TaskResultResponse": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Completed At"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TaskResultUsage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "text",
+          "completed_at",
+          "usage"
+        ],
+        "title": "TaskResultResponse"
+      },
+      "TaskResultUsage": {
+        "properties": {
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt_tokens",
+          "completion_tokens"
+        ],
+        "title": "TaskResultUsage"
+      },
+      "TaskState": {
+        "type": "string",
+        "enum": [
+          "awaiting_reservation",
+          "queued",
+          "running",
+          "succeeded",
+          "failed"
+        ],
+        "title": "TaskState"
+      },
+      "TextInput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "text",
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "TextInput"
+      },
+      "UsageCostDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "charged_eur": {
+            "type": "string",
+            "title": "Charged Eur"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "charged_eur"
+        ],
+        "title": "UsageCostDay"
+      },
+      "UsageCostReport": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/UsageCostSeries"
+            },
+            "type": "array",
+            "title": "Series"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_date",
+          "end_date",
+          "series"
+        ],
+        "title": "UsageCostReport"
+      },
+      "UsageCostSeries": {
+        "properties": {
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "deployment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment Name"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/UsageCostDay"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deployment_id",
+          "deployment_name",
+          "points"
+        ],
+        "title": "UsageCostSeries"
+      },
+      "UsageDeployment": {
+        "properties": {
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "deployment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deployment_id",
+          "deployment_name"
+        ],
+        "title": "UsageDeployment"
+      },
+      "UsageFailed": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "failed",
+            "title": "State"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Completed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "code",
+          "message",
+          "completed_at"
+        ],
+        "title": "UsageFailed"
+      },
+      "UsageQueued": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "queued",
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "UsageQueued"
+      },
+      "UsageRequestDetail": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "deployment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment Name"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Accepted At"
+          },
+          "input": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TextInput"
+              },
+              {
+                "$ref": "#/components/schemas/ChatInput"
+              }
+            ],
+            "title": "Input",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "chat": "#/components/schemas/ChatInput",
+                "text": "#/components/schemas/TextInput"
+              }
+            }
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UsageQueued"
+              },
+              {
+                "$ref": "#/components/schemas/UsageRunning"
+              },
+              {
+                "$ref": "#/components/schemas/UsageSucceeded"
+              },
+              {
+                "$ref": "#/components/schemas/UsageFailed"
+              }
+            ],
+            "title": "Status",
+            "discriminator": {
+              "propertyName": "state",
+              "mapping": {
+                "failed": "#/components/schemas/UsageFailed",
+                "queued": "#/components/schemas/UsageQueued",
+                "running": "#/components/schemas/UsageRunning",
+                "succeeded": "#/components/schemas/UsageSucceeded"
+              }
+            }
+          },
+          "is_trial": {
+            "type": "boolean",
+            "title": "Is Trial"
+          },
+          "charged_eur": {
+            "type": "string",
+            "title": "Charged Eur"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Output Tokens"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "deployment_id",
+          "deployment_name",
+          "accepted_at",
+          "input",
+          "status",
+          "is_trial",
+          "charged_eur",
+          "input_tokens",
+          "output_tokens",
+          "output"
+        ],
+        "title": "UsageRequestDetail"
+      },
+      "UsageRunning": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "running",
+            "title": "State"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "worker_id": {
+            "type": "string",
+            "title": "Worker Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "attempt",
+          "worker_id"
+        ],
+        "title": "UsageRunning"
+      },
+      "UsageSucceeded": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "succeeded",
+            "title": "State"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Completed At"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageTokenCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "output",
+          "completed_at",
+          "usage"
+        ],
+        "title": "UsageSucceeded"
+      },
+      "UsageTokenCounts": {
+        "properties": {
+          "prompt_tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Completion Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt_tokens",
+          "completion_tokens"
+        ],
+        "title": "UsageTokenCounts"
+      },
+      "inference__ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "TenantAccountView": {
+        "type": "object",
+        "title": "TenantAccountView",
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "email"
+        ]
+      },
+      "Page_TenantAccountView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TenantAccountView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "title": "Page[TenantAccountView]"
+      },
+      "AdminDeploymentOption": {
+        "type": "object",
+        "title": "AdminDeploymentOption",
+        "properties": {
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_public": {
+            "type": "boolean",
+            "title": "Is Public"
+          }
+        },
+        "required": [
+          "deployment_id",
+          "name",
+          "is_public"
+        ]
+      },
+      "RateResponse": {
+        "type": "object",
+        "title": "RateResponse",
+        "properties": {
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deployment Id"
+          },
+          "input_eur_per_million": {
+            "type": "string",
+            "title": "Input Eur Per Million"
+          },
+          "output_eur_per_million": {
+            "type": "string",
+            "title": "Output Eur Per Million"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "deployment_id",
+          "input_eur_per_million",
+          "output_eur_per_million",
+          "updated_at"
+        ]
+      },
+      "AdminWalletSummaryResponse": {
+        "type": "object",
+        "title": "AdminWalletSummaryResponse",
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "available_eur": {
+            "type": "string",
+            "title": "Available Eur"
+          },
+          "reserved_eur": {
+            "type": "string",
+            "title": "Reserved Eur"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "available_eur",
+          "reserved_eur"
+        ]
+      },
+      "AdminWalletSummariesRequest": {
+        "type": "object",
+        "title": "AdminWalletSummariesRequest",
+        "properties": {
+          "tenant_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "Tenant Ids"
+          }
+        },
+        "required": [
+          "tenant_ids"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
