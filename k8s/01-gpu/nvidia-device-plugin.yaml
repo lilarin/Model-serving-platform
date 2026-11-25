@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-nvidia-device-plugin
+  namespace: kube-system
+data:
+  config.yaml: |
+    version: v1
+    flags:
+      migStrategy: none
+      failOnInitError: false
+      nvidiaDriverRoot: /
+      plugin:
+        passDeviceSpecs: false
+        deviceListStrategy: envvar
+        deviceIDStrategy: uuid
+    sharing:
+      timeSlicing:
+        failRequestsGreaterThanOne: true
+        resources:
+          - name: __PLATFORM_CATALOG_KUBERNETES_GPU_RESOURCE_NAME__
+            replicas: __PLATFORM_GPU_SHARING_REPLICAS__
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: platform-nvidia-device-plugin
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      app: platform-nvidia-device-plugin
+  template:
+    metadata:
+      labels:
+        app: platform-nvidia-device-plugin
+      annotations:
+        platform.io/gpu-sharing-config: "__PLATFORM_GPU_SHARING_REPLICAS__"
+        checksum/config: __PLATFORM_DEVICE_PLUGIN_CONFIG_CHECKSUM__
+    spec:
+      runtimeClassName: __PLATFORM_CATALOG_KUBERNETES_GPU_RUNTIME_CLASS__
+      priorityClassName: system-node-critical
+      tolerations:
+        - key: __PLATFORM_CATALOG_KUBERNETES_GPU_RESOURCE_NAME__
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: device-plugin
+          image: nvcr.io/nvidia/k8s-device-plugin:v0.17.1
+          env:
+            - name: CONFIG_FILE
+              value: /etc/nvidia-device-plugin/config.yaml
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: device-plugin
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: config
+              mountPath: /etc/nvidia-device-plugin
+              readOnly: true
+            # WSL_GPU_MOUNT_START
+            - name: gpu-driver-library
+              mountPath: __PLATFORM_CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH__
+              readOnly: true
+            # WSL_GPU_MOUNT_END
+      volumes:
+        - name: device-plugin
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+        - name: config
+          configMap:
+            name: platform-nvidia-device-plugin
+        # WSL_GPU_MOUNT_START
+        - name: gpu-driver-library
+          hostPath:
+            path: __PLATFORM_CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH__
+            type: File
+        # WSL_GPU_MOUNT_END

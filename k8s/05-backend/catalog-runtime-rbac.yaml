@@ -1,0 +1,29 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: catalog-model-runtime
+  namespace: __PLATFORM_CATALOG_KUBERNETES_RUNTIME_NAMESPACE__
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services"]
+    verbs: ["get", "list", "create", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["get", "create"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale"]
+    verbs: ["get", "list", "create", "patch", "delete", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: catalog-model-runtime
+  namespace: __PLATFORM_CATALOG_KUBERNETES_RUNTIME_NAMESPACE__
+subjects:
+  - kind: ServiceAccount
+    name: catalog
+    namespace: __PLATFORM_KUBERNETES_NAMESPACE__
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: catalog-model-runtime
