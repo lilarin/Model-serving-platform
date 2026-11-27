@@ -1,0 +1,2 @@
+class StaleAttemptError(RuntimeError):
+    pass
