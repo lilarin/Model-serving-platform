@@ -1,0 +1,168 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: platform
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /api/v1/auth/
+            pathType: Prefix
+            backend:
+              service:
+                name: identity
+                port:
+                  name: http
+          - path: /api/v1/api-keys
+            pathType: Prefix
+            backend:
+              service:
+                name: identity
+                port:
+                  name: http
+          - path: /api/v1/admin/tenants
+            pathType: Exact
+            backend:
+              service:
+                name: identity
+                port:
+                  name: http
+          - path: /api/v1/admin/tenants/
+            pathType: Prefix
+            backend:
+              service:
+                name: billing
+                port:
+                  name: http
+          - path: /api/v1/admin/rates
+            pathType: Prefix
+            backend:
+              service:
+                name: billing
+                port:
+                  name: http
+          - path: /api/v1/admin/tenant-wallets
+            pathType: Exact
+            backend:
+              service:
+                name: billing
+                port:
+                  name: http
+          - path: /api/v1/admin/model-runtimes
+            pathType: Prefix
+            backend:
+              service:
+                name: catalog
+                port:
+                  name: http
+          - path: /api/v1/admin/deployments
+            pathType: Prefix
+            backend:
+              service:
+                name: catalog
+                port:
+                  name: http
+          - path: /api/v1/billing/
+            pathType: Prefix
+            backend:
+              service:
+                name: billing
+                port:
+                  name: http
+          - path: /api/v1/pricing
+            pathType: Exact
+            backend:
+              service:
+                name: billing
+                port:
+                  name: http
+          - path: /api/v1/metrics
+            pathType: Exact
+            backend:
+              service:
+                name: inference
+                port:
+                  name: http
+          - path: /api/v1/deployments
+            pathType: Prefix
+            backend:
+              service:
+                name: catalog
+                port:
+                  name: http
+          - path: /api/v1/models
+            pathType: Prefix
+            backend:
+              service:
+                name: catalog
+                port:
+                  name: http
+          - path: /api/v1/usage
+            pathType: Prefix
+            backend:
+              service:
+                name: inference
+                port:
+                  name: http
+          - path: /api/v1/audit
+            pathType: Exact
+            backend:
+              service:
+                name: inference
+                port:
+                  name: http
+          - path: /api/v1/docs
+            pathType: Prefix
+            backend:
+              service:
+                name: inference
+                port:
+                  name: http
+          - path: /api/v1/tasks
+            pathType: Prefix
+            backend:
+              service:
+                name: inference
+                port:
+                  name: http
+          - path: /openapi.json
+            pathType: Exact
+            backend:
+              service:
+                name: inference
+                port:
+                  name: http
+          - path: /v1/
+            pathType: Prefix
+            backend:
+              service:
+                name: serving
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: platform-deployment-price
+  annotations:
+    traefik.ingress.kubernetes.io/router.pathmatcher: PathRegexp
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /api/v1/admin/deployments/[^/]+/rate$
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: billing
+                port:
+                  name: http
