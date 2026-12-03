@@ -1,0 +1,79 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: identity-migration
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migration
+          image: __PLATFORM_IDENTITY_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "tortoise", "-c", "app.migration_config.TORTOISE_ORM", "migrate", "identity"]
+          envFrom:
+            - configMapRef:
+                name: identity-config
+            - secretRef:
+                name: identity-secrets
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: billing-migration
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migration
+          image: __PLATFORM_BILLING_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "tortoise", "-c", "app.migration_config.TORTOISE_ORM", "migrate", "billing"]
+          envFrom:
+            - configMapRef:
+                name: billing-config
+            - secretRef:
+                name: billing-secrets
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: catalog-migration
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migration
+          image: __PLATFORM_CATALOG_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "tortoise", "-c", "app.migration_config.TORTOISE_ORM", "migrate", "catalog"]
+          envFrom:
+            - configMapRef:
+                name: catalog-config
+            - secretRef:
+                name: catalog-secrets
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: inference-migration
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migration
+          image: __PLATFORM_INFERENCE_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "tortoise", "-c", "app.migration_config.TORTOISE_ORM", "migrate", "inference"]
+          envFrom:
+            - configMapRef:
+                name: inference-config
+            - secretRef:
+                name: inference-secrets
