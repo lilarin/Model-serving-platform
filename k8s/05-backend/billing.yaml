@@ -1,0 +1,123 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: billing
+spec:
+  selector:
+    app: billing
+  ports:
+    - name: http
+      port: __PLATFORM_BILLING_PORT__
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: billing
+  template:
+    metadata:
+      labels:
+        app: billing
+      annotations:
+        checksum/config: __PLATFORM_BILLING_CONFIG_CHECKSUM__
+        checksum/secret: __PLATFORM_BILLING_SECRET_CHECKSUM__
+    spec:
+      containers:
+        - name: billing
+          image: __PLATFORM_BILLING_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["python", "main.py"]
+          resources:
+            requests:
+              cpu: 100m
+            limits:
+              cpu: 200m
+          ports:
+            - name: http
+              containerPort: __PLATFORM_BILLING_PORT__
+          envFrom:
+            - configMapRef:
+                name: billing-config
+            - secretRef:
+                name: billing-secrets
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-outcome-publisher
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: billing-outcome-publisher
+  template:
+    metadata:
+      labels:
+        app: billing-outcome-publisher
+      annotations:
+        checksum/config: __PLATFORM_BILLING_CONFIG_CHECKSUM__
+        checksum/secret: __PLATFORM_BILLING_SECRET_CHECKSUM__
+    spec:
+      containers:
+        - name: publisher
+          image: __PLATFORM_BILLING_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "entrypoints.publish_outcomes"]
+          resources:
+            requests:
+              cpu: 100m
+            limits:
+              cpu: 200m
+          envFrom:
+            - configMapRef:
+                name: billing-config
+            - secretRef:
+                name: billing-secrets
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-event-consumer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: billing-event-consumer
+  template:
+    metadata:
+      labels:
+        app: billing-event-consumer
+      annotations:
+        checksum/config: __PLATFORM_BILLING_CONFIG_CHECKSUM__
+        checksum/secret: __PLATFORM_BILLING_SECRET_CHECKSUM__
+    spec:
+      containers:
+        - name: consumer
+          image: __PLATFORM_BILLING_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "entrypoints.consume_events"]
+          resources:
+            requests:
+              cpu: 100m
+            limits:
+              cpu: 200m
+          envFrom:
+            - configMapRef:
+                name: billing-config
+            - secretRef:
+                name: billing-secrets

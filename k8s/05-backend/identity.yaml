@@ -1,0 +1,89 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity
+spec:
+  selector:
+    app: identity
+  ports:
+    - name: http
+      port: __PLATFORM_IDENTITY_PORT__
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: identity
+  template:
+    metadata:
+      labels:
+        app: identity
+      annotations:
+        checksum/config: __PLATFORM_IDENTITY_CONFIG_CHECKSUM__
+        checksum/secret: __PLATFORM_IDENTITY_SECRET_CHECKSUM__
+    spec:
+      containers:
+        - name: identity
+          image: __PLATFORM_IDENTITY_IMAGE__
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 100m
+            limits:
+              cpu: 200m
+          ports:
+            - name: http
+              containerPort: __PLATFORM_IDENTITY_PORT__
+          envFrom:
+            - configMapRef:
+                name: identity-config
+            - secretRef:
+                name: identity-secrets
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-publisher
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: identity-publisher
+  template:
+    metadata:
+      labels:
+        app: identity-publisher
+      annotations:
+        checksum/config: __PLATFORM_IDENTITY_CONFIG_CHECKSUM__
+        checksum/secret: __PLATFORM_IDENTITY_SECRET_CHECKSUM__
+    spec:
+      containers:
+        - name: publisher
+          image: __PLATFORM_IDENTITY_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "entrypoints.publisher"]
+          resources:
+            requests:
+              cpu: 100m
+            limits:
+              cpu: 200m
+          envFrom:
+            - configMapRef:
+                name: identity-config
+            - secretRef:
+                name: identity-secrets
