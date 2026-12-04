@@ -65,41 +65,4 @@ class Migration(migrations.Migration):
             },
             bases=["Model"],
         ),
-        ops.CreateModel(
-            name="OutboxEventModel",
-            fields=[
-                (
-                    "id",
-                    fields.UUIDField(
-                        primary_key=True, default=uuid4, unique=True, db_index=True
-                    ),
-                ),
-                ("event_type", fields.CharField(db_index=True, max_length=128)),
-                ("payload", fields.TextField(unique=False)),
-                (
-                    "occurred_at",
-                    fields.DatetimeField(auto_now=False, auto_now_add=False),
-                ),
-                (
-                    "published_at",
-                    fields.DatetimeField(null=True, auto_now=False, auto_now_add=False),
-                ),
-                (
-                    "acknowledged_at",
-                    fields.DatetimeField(null=True, auto_now=False, auto_now_add=False),
-                ),
-                ("claim_token", fields.UUIDField(null=True)),
-                (
-                    "claim_until",
-                    fields.DatetimeField(null=True, auto_now=False, auto_now_add=False),
-                ),
-            ],
-            options={
-                "table": "outbox_events",
-                "schema": "identity",
-                "app": "identity",
-                "pk_attr": "id",
-            },
-            bases=["Model"],
-        ),
     ]
