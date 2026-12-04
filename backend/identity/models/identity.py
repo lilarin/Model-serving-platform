@@ -27,18 +27,3 @@ class ApiKeyModel(Model):
     class Meta(Model.Meta):
         schema = "identity"
         table = "api_keys"
-
-
-class OutboxEventModel(Model):
-    id = fields.UUIDField(primary_key=True)
-    event_type = fields.CharField(max_length=128, db_index=True)
-    payload = fields.TextField()
-    occurred_at = fields.DatetimeField()
-    published_at = fields.DatetimeField(null=True)
-    acknowledged_at = fields.DatetimeField(null=True)
-    claim_token = fields.UUIDField(null=True)
-    claim_until = fields.DatetimeField(null=True)
-
-    class Meta(Model.Meta):
-        schema = "identity"
-        table = "outbox_events"
