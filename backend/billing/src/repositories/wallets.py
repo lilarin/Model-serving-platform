@@ -2,22 +2,28 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from common.schemas.identity import TenantRegistered
-
 from models.billing import WalletModel
 from src.dataclasses.billing import BillingWallet, BillingWalletSummary
 
 
 class BillingWalletRepository:
-    async def create_for_tenant(self, event: TenantRegistered) -> None:
-        await WalletModel.get_or_create(  # pyright: ignore[reportUnknownMemberType]
-            tenant_id=event.tenant_id,
+    async def ensure(self, tenant_id: UUID, updated_at: datetime) -> BillingWallet:
+        row, _ = await WalletModel.get_or_create(  # pyright: ignore[reportUnknownMemberType]
+            tenant_id=tenant_id,
             defaults={
                 "available_eur": Decimal(0),
                 "reserved_eur": Decimal(0),
-                "updated_at": event.occurred_at,
+                "updated_at": updated_at,
             },
         )
+        return self._snapshot(row)
+
+    async def ensure_for_update(
+        self, tenant_id: UUID, updated_at: datetime
+    ) -> BillingWallet:
+        await self.ensure(tenant_id, updated_at)
+        row = await WalletModel.select_for_update().get(tenant_id=tenant_id)
+        return self._snapshot(row)
 
     async def for_update(self, tenant_id: UUID) -> BillingWallet | None:
         row = await WalletModel.select_for_update().get_or_none(tenant_id=tenant_id)
