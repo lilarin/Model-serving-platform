@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -33,6 +33,8 @@ class BillableReserveRequest(VersionedSchema):
     task_id: UUID
     tenant_id: UUID
     deployment_id: UUID
+    deployment_name: str
+    accepted_at: datetime
     input_tokens: int = Field(ge=0)
     max_output_tokens: int = Field(gt=0)
 
@@ -42,6 +44,9 @@ class TrialReserveRequest(VersionedSchema):
     task_id: UUID
     tenant_id: UUID
     deployment_id: UUID
+    deployment_name: str
+    accepted_at: datetime
+    input_tokens: int = Field(ge=0)
 
 
 BillingReserveRequest = Annotated[
@@ -84,6 +89,7 @@ class BillingReleaseRequest(VersionedSchema):
     task_id: UUID
     tenant_id: UUID
     reason: ReservationReleaseReason
+    completed_at: datetime | None = None
 
 
 class BillingReleaseResponse(VersionedSchema):
@@ -97,6 +103,7 @@ class BillingSettleRequest(VersionedSchema):
     tenant_id: UUID
     input_tokens: int = Field(ge=0)
     output_tokens: int = Field(ge=0)
+    completed_at: datetime | None = None
 
 
 class BillingSettleResponse(VersionedSchema):
