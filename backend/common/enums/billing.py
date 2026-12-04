@@ -12,10 +12,6 @@ class ReservationRejectionReason(StrEnum):
     DEPLOYMENT_RATE_NOT_CONFIGURED = "deployment_rate_not_configured"
 
 
-class BillingFailureCode(StrEnum):
-    USAGE_EXCEEDS_RESERVATION = "usage_exceeds_reservation"
-
-
 class ReservationReleaseReason(StrEnum):
     TASK_NOT_FINALIZED = "task_not_finalized"
     TASK_FAILED = "task_failed"
