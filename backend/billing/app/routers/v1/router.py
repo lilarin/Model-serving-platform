@@ -5,6 +5,7 @@ from app.routers.v1 import (
     admin_billing,
     public_pricing,
     service_billing,
+    usage,
     workspace_billing,
 )
 from app.runtime import authorize_service_request
@@ -16,6 +17,12 @@ router.include_router(
     prefix="/billing",
     dependencies=[Depends(current_identity)],
     tags=["billing"],
+)
+router.include_router(
+    usage.router,
+    prefix="/billing/usage",
+    dependencies=[Depends(current_identity)],
+    tags=["billing usage"],
 )
 router.include_router(
     admin_billing.router,

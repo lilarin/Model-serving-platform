@@ -26,7 +26,10 @@ async def tenant_wallets(
     service: Annotated[BillingService, Depends(billing_service)],
 ) -> list[AdminWalletSummaryResponse]:
     rows = await service.wallet_summaries(payload.tenant_ids)
-    return [AdminWalletSummaryResponse.model_validate(row, from_attributes=True) for row in rows]
+    return [
+        AdminWalletSummaryResponse.model_validate(row, from_attributes=True)
+        for row in rows
+    ]
 
 
 @router.get("/rates", response_model=list[RateResponse])
