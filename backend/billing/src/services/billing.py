@@ -1,12 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from common.enums.billing import (
-    BillingFailureCode,
     BillingTransitionStatus,
     ReservationRejectionReason,
-    ReservationReleaseReason,
 )
 from common.schemas.billing import (
     BillableReservation,
@@ -22,14 +20,6 @@ from common.schemas.billing import (
     TrialReserveRequest,
 )
 from common.schemas.catalog import DeploymentReference
-from common.schemas.identity import TenantRegistered
-from common.schemas.tasks import (
-    BillingOutcomeAcknowledged,
-    BillingTaskFailed,
-    BillingTaskSucceeded,
-    InferenceTaskFailed,
-    InferenceTaskSucceeded,
-)
 
 from src.dataclasses.billing import (
     BillingLedgerEntry,
@@ -39,6 +29,7 @@ from src.dataclasses.billing import (
     PublicDeploymentPrice,
 )
 from src.dataclasses.reservation import BillingReservation
+from src.dataclasses.usage import BillingUsageRequest
 from src.enums.ledger import LedgerKind
 from src.enums.reservation import TerminalKind
 from src.exceptions.billing import (
@@ -58,46 +49,20 @@ class BillingService:
         self._unit_of_work = unit_of_work
         self._daily_limit = daily_limit
 
-    async def tenant_registered(self, event: TenantRegistered) -> None:
-        async with self._unit_of_work.transaction() as persistence:
-            if not await persistence.inbox.claim(event):
-                return
-            await persistence.wallets.create_for_tenant(event)
-
-    async def handle_event(
-        self,
-        event: (
-            TenantRegistered
-            | InferenceTaskSucceeded
-            | InferenceTaskFailed
-            | BillingOutcomeAcknowledged
-        ),
-    ) -> None:
-        if isinstance(event, TenantRegistered):
-            await self.tenant_registered(event)
-        elif isinstance(event, BillingOutcomeAcknowledged):
-            async with self._unit_of_work.transaction() as persistence:
-                acknowledged = await persistence.outcomes.acknowledge(
-                    event.outcome_event_id,
-                    event.task_id,
-                    event.delivery_generation or event.outcome_event_id,
-                    event.acknowledged_at,
-                )
-                if not acknowledged:
-                    raise ReservationNotFound("billing outcome not found")
-        else:
-            await self.consume(event)
-
     async def reserve(self, request: BillingReserveRequest) -> BillingReserveResponse:
         now = datetime.now(UTC)
         usage_date = now.date()
         async with self._unit_of_work.transaction() as persistence:
             await persistence.reservations.lock_key(request.task_id)
-            wallet = await persistence.wallets.for_update(request.tenant_id)
-            if wallet is None:
-                raise WalletNotFound("tenant wallet not found")
+            wallet = await persistence.wallets.ensure_for_update(
+                request.tenant_id, now
+            )
             existing = await persistence.reservations.for_update(request.task_id)
             if existing is not None:
+                if existing.terminal_kind == TerminalKind.SETTLED:
+                    raise ReservationConflict("task reservation is already settled")
+                if existing.terminal_kind == TerminalKind.RELEASED:
+                    raise ReservationConflict("task reservation is already released")
                 self._validate_idempotent_reservation(existing, request)
                 return self._reservation_response(existing)
 
@@ -151,6 +116,15 @@ class BillingService:
             await persistence.reservations.create(
                 request, usage_date, reserved_eur, input_rate, output_rate, now
             )
+            await persistence.usage.create(
+                request.task_id,
+                request.tenant_id,
+                request.deployment_id,
+                request.deployment_name,
+                request.accepted_at,
+                request.input_tokens,
+                isinstance(request, TrialReserveRequest),
+            )
             if isinstance(request, TrialReserveRequest):
                 return TrialReservation(
                     schema_version="v1",
@@ -170,223 +144,39 @@ class BillingService:
                 output_rate_eur_per_million=output_rate,
             )
 
-    async def consume(
-        self, event: InferenceTaskSucceeded | InferenceTaskFailed
-    ) -> None:
+    async def settle(self, request: BillingSettleRequest) -> BillingSettleResponse:
         async with self._unit_of_work.transaction() as persistence:
-            await persistence.reservations.lock_key(event.task_id)
-            await persistence.inbox.claim(event)
-            existing_outcome = await persistence.outcomes.for_task(event.task_id)
-            if existing_outcome is not None:
-                if existing_outcome.source_event_id != event.event_id:
-                    raise ReservationConflict(
-                        "task outcome was created from a different event"
-                    )
-                if isinstance(event, InferenceTaskSucceeded):
-                    matches_success = (
-                        isinstance(existing_outcome, BillingTaskSucceeded)
-                        and existing_outcome.tenant_id == event.tenant_id
-                        and existing_outcome.input_tokens == event.input_tokens
-                        and existing_outcome.output_tokens == event.output_tokens
-                        and existing_outcome.completed_at == event.completed_at
-                    )
-                    matches_billing_failure = (
-                        isinstance(existing_outcome, BillingTaskFailed)
-                        and existing_outcome.tenant_id == event.tenant_id
-                        and existing_outcome.failure_code
-                        == BillingFailureCode.USAGE_EXCEEDS_RESERVATION
-                        and existing_outcome.input_tokens == event.input_tokens
-                        and existing_outcome.output_tokens == event.output_tokens
-                        and existing_outcome.failed_at == event.completed_at
-                    )
-                    if not (matches_success or matches_billing_failure):
-                        raise ReservationConflict("task outcome does not match event")
-                if isinstance(event, InferenceTaskFailed) and (
-                    not isinstance(existing_outcome, BillingTaskFailed)
-                    or existing_outcome.tenant_id != event.tenant_id
-                    or existing_outcome.failure_code != event.failure_code
-                    or existing_outcome.failed_at != event.failed_at
-                ):
-                    raise ReservationConflict("task outcome does not match event")
-                await persistence.outcomes.republish_for_task(
-                    event.task_id, datetime.now(UTC)
-                )
-                return
-            reservation = await persistence.reservations.for_update(event.task_id)
-            if reservation is None or reservation.tenant_id != event.tenant_id:
+            await persistence.reservations.lock_key(request.task_id)
+            reservation = await persistence.reservations.for_update(request.task_id)
+            if reservation is None or reservation.tenant_id != request.tenant_id:
                 raise ReservationNotFound("reservation not found")
-
-            if isinstance(event, InferenceTaskSucceeded):
-                if reservation.terminal_kind == TerminalKind.SETTLED:
-                    if (
-                        event.input_tokens > reservation.input_tokens
-                        or event.output_tokens > reservation.max_output_tokens
-                    ):
-                        raise UsageExceedsReservation(
-                            "actual usage exceeds reservation"
-                        )
-                    settlement = await persistence.ledger.terminal_entry(
-                        event.task_id, event.tenant_id, LedgerKind.SETTLEMENT
-                    )
-                    if (
-                        settlement is None
-                        or settlement.input_tokens != event.input_tokens
-                        or settlement.output_tokens != event.output_tokens
-                        or settlement.amount_eur != reservation.charged_eur
-                    ):
-                        raise ReservationConflict(
-                            "settlement ledger does not match task outcome"
-                        )
-                    await persistence.outcomes.add(
-                        BillingTaskSucceeded(
-                            schema_version="v1",
-                            event_type="billing.task_succeeded.v1",
-                            outcome_type="succeeded",
-                            event_id=uuid4(),
-                            source_event_id=event.event_id,
-                            delivery_generation=uuid4(),
-                            task_id=event.task_id,
-                            tenant_id=event.tenant_id,
-                            deployment_id=reservation.deployment_id,
-                            input_tokens=event.input_tokens,
-                            output_tokens=event.output_tokens,
-                            charged_eur=reservation.charged_eur,
-                            trial=reservation.trial,
-                            completed_at=event.completed_at,
-                        )
-                    )
-                    return
-                if reservation.terminal_kind != TerminalKind.OPEN:
-                    raise ReservationConflict(
-                        "task outcome conflicts with terminal reservation"
-                    )
-            elif reservation.terminal_kind == TerminalKind.RELEASED:
-                release = await persistence.ledger.terminal_entry(
-                    event.task_id, event.tenant_id, LedgerKind.RELEASE
+            if reservation.terminal_kind == TerminalKind.SETTLED:
+                entry = await persistence.ledger.terminal_entry(
+                    request.task_id, request.tenant_id, LedgerKind.SETTLEMENT
                 )
-                if release is None or release.amount_eur != reservation.reserved_eur:
+                if (
+                    entry is None
+                    or entry.input_tokens != request.input_tokens
+                    or entry.output_tokens != request.output_tokens
+                ):
                     raise ReservationConflict(
-                        "release ledger does not match task outcome"
+                        "task was already settled with different usage"
                     )
-                await persistence.outcomes.add(
-                    BillingTaskFailed(
-                        schema_version="v1",
-                        event_type="billing.task_failed.v1",
-                        outcome_type="failed",
-                        event_id=uuid4(),
-                        source_event_id=event.event_id,
-                        delivery_generation=uuid4(),
-                        task_id=event.task_id,
-                        tenant_id=event.tenant_id,
-                        deployment_id=reservation.deployment_id,
-                        trial=reservation.trial,
-                        failure_code=event.failure_code,
-                        failed_at=event.failed_at,
-                    )
-                )
-                return
             elif reservation.terminal_kind != TerminalKind.OPEN:
-                raise ReservationConflict(
-                    "task outcome conflicts with terminal reservation"
-                )
+                raise ReservationConflict("task reservation is already released")
+            return await self._settle(persistence, request)
 
-            if isinstance(event, InferenceTaskSucceeded):
-                try:
-                    transition = await self._settle(
-                        persistence,
-                        BillingSettleRequest(
-                            schema_version="v1",
-                            task_id=event.task_id,
-                            tenant_id=event.tenant_id,
-                            input_tokens=event.input_tokens,
-                            output_tokens=event.output_tokens,
-                        ),
-                    )
-                except UsageExceedsReservation:
-                    await self._release(
-                        persistence,
-                        BillingReleaseRequest(
-                            schema_version="v1",
-                            task_id=event.task_id,
-                            tenant_id=event.tenant_id,
-                            reason=ReservationReleaseReason.TASK_FAILED,
-                        ),
-                    )
-                    await persistence.outcomes.add(
-                        BillingTaskFailed(
-                            schema_version="v1",
-                            event_type="billing.task_failed.v1",
-                            outcome_type="failed",
-                            event_id=uuid4(),
-                            source_event_id=event.event_id,
-                            delivery_generation=uuid4(),
-                            task_id=event.task_id,
-                            tenant_id=event.tenant_id,
-                            deployment_id=reservation.deployment_id,
-                            input_tokens=event.input_tokens,
-                            output_tokens=event.output_tokens,
-                            trial=reservation.trial,
-                            failure_code=BillingFailureCode.USAGE_EXCEEDS_RESERVATION,
-                            failed_at=event.completed_at,
-                        )
-                    )
-                    return
-                if transition.status == BillingTransitionStatus.APPLIED:
-                    reservation = await persistence.reservations.for_update(
-                        event.task_id
-                    )
-                    if reservation is None or reservation.tenant_id != event.tenant_id:
-                        raise ReservationNotFound("reservation not found")
-                    await persistence.outcomes.add(
-                        BillingTaskSucceeded(
-                            schema_version="v1",
-                            event_type="billing.task_succeeded.v1",
-                            outcome_type="succeeded",
-                            event_id=uuid4(),
-                            source_event_id=event.event_id,
-                            delivery_generation=uuid4(),
-                            task_id=event.task_id,
-                            tenant_id=event.tenant_id,
-                            deployment_id=reservation.deployment_id,
-                            input_tokens=event.input_tokens,
-                            output_tokens=event.output_tokens,
-                            charged_eur=transition.charged_eur,
-                            trial=reservation.trial,
-                            completed_at=event.completed_at,
-                        )
-                    )
-            else:
-                transition = await self._release(
-                    persistence,
-                    BillingReleaseRequest(
-                        schema_version="v1",
-                        task_id=event.task_id,
-                        tenant_id=event.tenant_id,
-                        reason=ReservationReleaseReason.TASK_FAILED,
-                    ),
+    async def release(self, request: BillingReleaseRequest) -> BillingReleaseResponse:
+        async with self._unit_of_work.transaction() as persistence:
+            await persistence.reservations.lock_key(request.task_id)
+            result = await self._release(persistence, request)
+            if result.status == BillingTransitionStatus.APPLIED:
+                await persistence.usage.fail(
+                    request.task_id,
+                    request.tenant_id,
+                    request.completed_at or datetime.now(UTC),
                 )
-                if transition.status == BillingTransitionStatus.APPLIED:
-                    reservation = await persistence.reservations.for_update(
-                        event.task_id
-                    )
-                    if reservation is None or reservation.tenant_id != event.tenant_id:
-                        raise ReservationNotFound("reservation not found")
-                    await persistence.outcomes.add(
-                        BillingTaskFailed(
-                            schema_version="v1",
-                            event_type="billing.task_failed.v1",
-                            outcome_type="failed",
-                            event_id=uuid4(),
-                            source_event_id=event.event_id,
-                            delivery_generation=uuid4(),
-                            task_id=event.task_id,
-                            tenant_id=event.tenant_id,
-                            deployment_id=reservation.deployment_id,
-                            trial=reservation.trial,
-                            failure_code=event.failure_code,
-                            failed_at=event.failed_at,
-                        )
-                    )
+            return result
 
     async def set_rate(
         self,
@@ -420,10 +210,7 @@ class BillingService:
         ]
 
     async def balance(self, tenant_id: UUID) -> BillingWallet:
-        wallet = await self._unit_of_work.wallets.get(tenant_id)
-        if wallet is None:
-            raise WalletNotFound("tenant wallet not found")
-        return wallet
+        return await self._unit_of_work.wallets.ensure(tenant_id, datetime.now(UTC))
 
     async def wallet_summaries(
         self, tenant_ids: list[UUID]
@@ -440,15 +227,120 @@ class BillingService:
     async def ledger_count(self, tenant_id: UUID, expenses_only: bool) -> int:
         return await self._unit_of_work.ledger.count(tenant_id, expenses_only)
 
+    async def usage_models(self, tenant_id: UUID) -> list[tuple[UUID, str]]:
+        return await self._unit_of_work.usage.models(tenant_id)
+
+    async def usage_daily(self, tenant_id: UUID, days: int) -> list[dict[str, object]]:
+        end = datetime.now(UTC)
+        first_day = end.date() - timedelta(days=days - 1)
+        rows = await self._unit_of_work.usage.rows(
+            tenant_id, datetime.combine(first_day, time.min, UTC), end
+        )
+        daily: dict[date, dict[str, object]] = {}
+        for row in rows:
+            day = row.accepted_at.date()
+            item = daily.setdefault(
+                day,
+                {
+                    "day": day,
+                    "requests": 0,
+                    "trial_requests": 0,
+                    "charged_eur": Decimal(0),
+                },
+            )
+            item["requests"] = int(item["requests"]) + 1
+            item["trial_requests"] = int(item["trial_requests"]) + int(row.trial)
+            item["charged_eur"] = Decimal(item["charged_eur"]) + row.charged_eur
+        return [
+            daily.get(
+                first_day + timedelta(days=offset),
+                {
+                    "day": first_day + timedelta(days=offset),
+                    "requests": 0,
+                    "trial_requests": 0,
+                    "charged_eur": Decimal(0),
+                },
+            )
+            for offset in range(days)
+        ]
+
+    async def usage_costs(
+        self,
+        tenant_id: UUID,
+        start_date: date,
+        end_date: date,
+        deployment_ids: list[UUID],
+    ) -> list[dict[str, object]]:
+        if end_date < start_date:
+            raise ValueError("end_date must be on or after start_date")
+        rows = await self._unit_of_work.usage.rows(
+            tenant_id,
+            datetime.combine(start_date, time.min, UTC),
+            datetime.combine(end_date + timedelta(days=1), time.min, UTC),
+            deployment_ids,
+        )
+        grouped: dict[UUID, dict[str, object]] = {}
+        for row in rows:
+            series = grouped.setdefault(
+                row.deployment_id,
+                {
+                    "deployment_id": row.deployment_id,
+                    "deployment_name": row.deployment_name,
+                    "days": {},
+                },
+            )
+            day_totals = series["days"]
+            assert isinstance(day_totals, dict)
+            day = row.accepted_at.date()
+            day_totals[day] = Decimal(day_totals.get(day, Decimal(0))) + row.charged_eur
+        return [
+            {
+                "deployment_id": series["deployment_id"],
+                "deployment_name": series["deployment_name"],
+                "points": [
+                    {
+                        "day": start_date + timedelta(days=offset),
+                        "charged_eur": series["days"].get(
+                            start_date + timedelta(days=offset), Decimal(0)
+                        ),
+                    }
+                    for offset in range((end_date - start_date).days + 1)
+                ],
+            }
+            for series in sorted(
+                grouped.values(), key=lambda item: str(item["deployment_id"])
+            )
+        ]
+
+    async def usage_requests(
+        self,
+        tenant_id: UUID,
+        page: int,
+        limit: int,
+        start_date: date | None,
+        end_date: date | None,
+        deployment_ids: list[UUID],
+        search: str | None,
+    ) -> tuple[list[BillingUsageRequest], int]:
+        if (start_date is None) != (end_date is None):
+            raise ValueError("start_date and end_date must be provided together")
+        start = datetime.combine(start_date, time.min, UTC) if start_date else None
+        end = (
+            datetime.combine(end_date + timedelta(days=1), time.min, UTC)
+            if end_date
+            else None
+        )
+        return await self._unit_of_work.usage.requests(
+            tenant_id, (page - 1) * limit, limit, start, end, deployment_ids, search
+        )
+
     async def rate(self, deployment_id: UUID) -> BillingRate | None:
         return await self._unit_of_work.rates.get(deployment_id)
 
     async def credit(self, tenant_id: UUID, amount: Decimal) -> BillingWallet:
         now = datetime.now(UTC)
         async with self._unit_of_work.transaction() as persistence:
-            wallet = await persistence.wallets.for_update(tenant_id)
-            if wallet is None:
-                raise WalletNotFound("tenant wallet not found")
+            await persistence.wallets.ensure_for_update(tenant_id, now)
             await persistence.wallets.credit(tenant_id, amount, now)
             await persistence.ledger.add_credit(tenant_id, amount, now)
             updated_wallet = await persistence.wallets.get(tenant_id)
@@ -556,6 +448,14 @@ class BillingService:
             released_eur,
             reservation.trial,
             now,
+        )
+        await persistence.usage.settle(
+            request.task_id,
+            request.tenant_id,
+            request.completed_at or now,
+            request.input_tokens,
+            request.output_tokens,
+            charged_eur,
         )
         return BillingSettleResponse(
             schema_version="v1",
