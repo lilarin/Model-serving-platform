@@ -30,7 +30,7 @@ class ApiKeyService:
         raw_key = f"platform_{secrets.token_urlsafe(32)}"
         key_id = uuid4()
         expires_at = datetime.now(UTC) + timedelta(days=expires_in_days)
-        async with self._unit_of_work.transaction() as (repository, _):
+        async with self._unit_of_work.transaction() as repository:
             await repository.create_key(
                 key_id,
                 identity.user_id,
@@ -47,7 +47,7 @@ class ApiKeyService:
         return await self._repository.list_keys(identity.user_id, identity.tenant_id)
 
     async def revoke(self, key_id: UUID, identity: Identity) -> None:
-        async with self._unit_of_work.transaction() as (repository, _):
+        async with self._unit_of_work.transaction() as repository:
             if not await repository.revoke_key(
                 key_id, identity.user_id, identity.tenant_id, datetime.now(UTC)
             ):
