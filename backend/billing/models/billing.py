@@ -86,29 +86,19 @@ class LedgerModel(Model):
         table = "eur_ledger"
 
 
-class InboxModel(Model):
-    event_id = fields.UUIDField(primary_key=True)
-    event_type = fields.CharField(max_length=128)
-    received_at = fields.DatetimeField()
+class UsageRequestModel(Model):
+    task_id = fields.UUIDField(primary_key=True)
+    tenant_id = fields.UUIDField(db_index=True)
+    deployment_id = fields.UUIDField(db_index=True)
+    deployment_name = fields.CharField(max_length=255)
+    accepted_at = fields.DatetimeField(db_index=True)
+    completed_at = fields.DatetimeField(null=True)
+    status = fields.CharField(max_length=16)
+    input_tokens = fields.IntField(default=0)
+    output_tokens = fields.IntField(default=0)
+    charged_eur = fields.DecimalField(max_digits=24, decimal_places=12)
+    trial = fields.BooleanField()
 
     class Meta(Model.Meta):
         schema = "billing"
-        table = "inbox"
-
-
-class OutcomeOutboxModel(Model):
-    event_id = fields.UUIDField(primary_key=True)
-    task_id = fields.UUIDField(unique=True)
-    delivery_generation = fields.UUIDField()
-    payload = fields.JSONField[dict[str, object]]()
-    created_at = fields.DatetimeField()
-    available_at = fields.DatetimeField()
-    published_at = fields.DatetimeField(null=True)
-    acknowledged_at = fields.DatetimeField(null=True)
-    lease_owner = fields.CharField(max_length=255, null=True)
-    lease_until = fields.DatetimeField(null=True)
-    attempts = fields.IntField(default=0)
-
-    class Meta(Model.Meta):
-        schema = "billing"
-        table = "outcome_outbox"
+        table = "inference_usage"

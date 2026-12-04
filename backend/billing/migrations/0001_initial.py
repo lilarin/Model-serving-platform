@@ -1,5 +1,3 @@
-import functools
-from json import dumps, loads
 from uuid import uuid4
 
 from tortoise import fields, migrations
@@ -12,29 +10,6 @@ class Migration(migrations.Migration):
 
     operations = [
         ops.CreateSchema(schema_name="billing"),
-        ops.CreateModel(
-            name="InboxModel",
-            fields=[
-                (
-                    "event_id",
-                    fields.UUIDField(
-                        primary_key=True, default=uuid4, unique=True, db_index=True
-                    ),
-                ),
-                ("event_type", fields.CharField(max_length=128)),
-                (
-                    "received_at",
-                    fields.DatetimeField(auto_now=False, auto_now_add=False),
-                ),
-            ],
-            options={
-                "table": "inbox",
-                "schema": "billing",
-                "app": "billing",
-                "pk_attr": "event_id",
-            },
-            bases=["Model"],
-        ),
         ops.CreateModel(
             name="LedgerModel",
             fields=[
@@ -68,55 +43,6 @@ class Migration(migrations.Migration):
                 "schema": "billing",
                 "app": "billing",
                 "pk_attr": "id",
-            },
-            bases=["Model"],
-        ),
-        ops.CreateModel(
-            name="OutcomeOutboxModel",
-            fields=[
-                (
-                    "event_id",
-                    fields.UUIDField(
-                        primary_key=True, default=uuid4, unique=True, db_index=True
-                    ),
-                ),
-                ("task_id", fields.UUIDField(unique=True)),
-                ("delivery_generation", fields.UUIDField()),
-                (
-                    "payload",
-                    fields.JSONField(
-                        encoder=functools.partial(dumps, separators=(",", ":")),
-                        decoder=loads,
-                    ),
-                ),
-                (
-                    "created_at",
-                    fields.DatetimeField(auto_now=False, auto_now_add=False),
-                ),
-                (
-                    "available_at",
-                    fields.DatetimeField(auto_now=False, auto_now_add=False),
-                ),
-                (
-                    "published_at",
-                    fields.DatetimeField(null=True, auto_now=False, auto_now_add=False),
-                ),
-                (
-                    "acknowledged_at",
-                    fields.DatetimeField(null=True, auto_now=False, auto_now_add=False),
-                ),
-                ("lease_owner", fields.CharField(null=True, max_length=255)),
-                (
-                    "lease_until",
-                    fields.DatetimeField(null=True, auto_now=False, auto_now_add=False),
-                ),
-                ("attempts", fields.IntField(default=0)),
-            ],
-            options={
-                "table": "outcome_outbox",
-                "schema": "billing",
-                "app": "billing",
-                "pk_attr": "event_id",
             },
             bases=["Model"],
         ),
