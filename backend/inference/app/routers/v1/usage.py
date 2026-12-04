@@ -2,7 +2,7 @@ from datetime import date
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import TypeAdapter
 
 from app.dependencies.services import tenant_id, usage_service
@@ -86,7 +86,9 @@ async def daily_usage(
             for item in await service.daily(tenant, days)
         ]
     except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
 
 
 @router.get("/models", response_model=list[UsageDeployment])
@@ -116,7 +118,9 @@ async def usage_costs(
             tenant, start_date, end_date, deployment_id or []
         )
     except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
     return UsageCostReport(
         start_date=start,
         end_date=end,
@@ -153,7 +157,9 @@ async def usage_requests(
             q,
         )
     except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
     return Page(
         items=[_request_detail(item) for item in items],
         page=page,
@@ -171,4 +177,6 @@ async def usage_request_detail(
     try:
         return _request_detail(await service.request(tenant, task_id))
     except LookupError as error:
-        raise HTTPException(status_code=404, detail="request not found") from error
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="request not found"
+        ) from error

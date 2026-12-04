@@ -9,7 +9,7 @@ from common.schemas.credentials import (
 )
 from common.schemas.identity import TenantAccountLookupResponse, TenantAccountResponse
 from common.schemas.responses import UniformResponseSchema
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.dependencies.services import credential_service, identity_service
@@ -28,7 +28,7 @@ async def authorize_service_request(
     expected = request.app.state.settings.internal_secret.get_secret_value()
     if not hmac.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(
-            status_code=401,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="unauthorized",
             headers={"WWW-Authenticate": "Bearer"},
         )

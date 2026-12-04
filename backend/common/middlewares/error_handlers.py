@@ -1,12 +1,11 @@
 import logging
 from collections.abc import Mapping
 
-from fastapi import FastAPI, Request
+from common.schemas.responses import UniformResponseSchema
+from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-
-from common.schemas.responses import UniformResponseSchema
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -35,7 +34,9 @@ def install_error_handlers(application: FastAPI) -> None:
     async def validation_error(
         request: Request, error: RequestValidationError
     ) -> JSONResponse:
-        return _error_response(422, "Request validation failed")
+        return _error_response(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Request validation failed"
+        )
 
     @application.exception_handler(Exception)
     async def unhandled_error(request: Request, error: Exception) -> JSONResponse:
@@ -43,4 +44,6 @@ def install_error_handlers(application: FastAPI) -> None:
             "Unhandled service error",
             exc_info=(type(error), error, error.__traceback__),
         )
-        return _error_response(500, "Internal server error")
+        return _error_response(
+            status.HTTP_500_INTERNAL_SERVER_ERROR, "Internal server error"
+        )

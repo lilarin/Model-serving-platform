@@ -1,7 +1,7 @@
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import ValidationError
 
 from app.dependencies.services import billing_service
@@ -20,7 +20,7 @@ async def public_pricing(
         directory = await request.app.state.runtime.catalog_client.public_deployments()
     except (httpx.HTTPError, ValidationError) as error:
         raise HTTPException(
-            status_code=503,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="pricing catalog is temporarily unavailable",
         ) from error
     prices = await service.public_prices(directory.deployments)

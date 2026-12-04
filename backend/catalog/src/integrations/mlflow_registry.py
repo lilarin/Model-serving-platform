@@ -2,10 +2,10 @@ import os
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from http import HTTPStatus
 from pathlib import Path
 
 import httpx
+from fastapi import status
 from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
@@ -35,7 +35,7 @@ class MLflowRegistry:
             self._credentials.admin_username,
             self._credentials.admin_password,
         )
-        if response.status_code == HTTPStatus.NOT_FOUND:
+        if response.status_code == status.HTTP_404_NOT_FOUND:
             response = await http.post(
                 f"{tracking_uri}/api/2.0/mlflow/users/create",
                 auth=admin_auth,

@@ -46,13 +46,15 @@ async def http_exception_handler(
     request: Request, error: StarletteHTTPException
 ) -> JSONResponse:
     error_type = {
-        401: "authentication_error",
-        403: "permission_error",
-        404: "not_found_error",
-        429: "rate_limit_error",
+        status.HTTP_401_UNAUTHORIZED: "authentication_error",
+        status.HTTP_403_FORBIDDEN: "permission_error",
+        status.HTTP_404_NOT_FOUND: "not_found_error",
+        status.HTTP_429_TOO_MANY_REQUESTS: "rate_limit_error",
     }.get(
         error.status_code,
-        "server_error" if error.status_code >= 500 else "invalid_request_error",
+        "server_error"
+        if error.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR
+        else "invalid_request_error",
     )
     return JSONResponse(
         openai_error(str(error.detail), error_type),
@@ -67,7 +69,7 @@ async def validation_exception_handler(
 ) -> JSONResponse:
     return JSONResponse(
         openai_error("Request validation failed", "invalid_request_error"),
-        status_code=422,
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
     )
 
 

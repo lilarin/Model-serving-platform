@@ -4,7 +4,7 @@ from uuid import UUID
 import httpx
 from common.enums.credentials import CredentialRole
 from common.schemas.credentials import CredentialRejected, CredentialResolved
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Depends, Header, HTTPException, Request, status
 
 from src.repositories.audit import AuditRepository
 from src.repositories.tasks import TaskRepository
@@ -21,15 +21,20 @@ async def resolve_identity(
 ) -> CredentialResolved:
     scheme, separator, credential = authorization.partition(" ")
     if scheme != "Bearer" or not separator or not credential:
-        raise HTTPException(status_code=401, detail="unauthorized")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="unauthorized"
+        )
     try:
         result = await request.app.state.runtime.identity.resolve(credential)
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(
-            status_code=503, detail="identity service unavailable"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="identity service unavailable",
         ) from error
     if isinstance(result, CredentialRejected):
-        raise HTTPException(status_code=401, detail="unauthorized")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="unauthorized"
+        )
     return result
 
 
@@ -43,7 +48,7 @@ async def admin_tenant_id(
     identity: Annotated[CredentialResolved, Depends(resolve_identity)],
 ) -> UUID:
     if identity.role is not CredentialRole.ADMIN:
-        raise HTTPException(status_code=403, detail="forbidden")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="forbidden")
     return identity.tenant_id
 
 

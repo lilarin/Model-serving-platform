@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.dataclasses.identity import RequestIdentity
 from app.dependencies.identity import current_identity
@@ -24,7 +24,9 @@ async def balance(
     try:
         wallet = await service.balance(identity.tenant_id)
     except WalletNotFound as error:
-        raise HTTPException(status_code=404, detail="wallet not found") from error
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="wallet not found"
+        ) from error
     return BalanceResponse(
         tenant_id=identity.tenant_id,
         available_eur=wallet.available_eur,
@@ -43,7 +45,10 @@ async def ledger(
     expenses_only: bool = False,
 ) -> Page[PublicLedgerResponse]:
     if limit > request.app.state.runtime.settings.max_page_size:
-        raise HTTPException(status_code=422, detail="limit exceeds configured maximum")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="limit exceeds configured maximum",
+        )
     offset = (page - 1) * limit
     rows = await service.ledger(identity.tenant_id, offset, limit, expenses_only)
     total = await service.ledger_count(identity.tenant_id, expenses_only)

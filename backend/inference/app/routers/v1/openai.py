@@ -5,7 +5,7 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 
 from app.dependencies.services import inference_service, tenant_id
@@ -47,7 +47,8 @@ async def list_models(
         )
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(
-            status_code=503, detail="model catalog or billing service unavailable"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="model catalog or billing service unavailable",
         ) from error
     priced_deployments = {rate.deployment_id for rate in rates}
     return OpenAIModelList(
@@ -82,7 +83,11 @@ async def list_models(
             }
         }
     },
-    responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
+    responses={
+        status.HTTP_200_OK: {
+            "content": {"text/event-stream": {"schema": {"type": "string"}}}
+        }
+    },
 )
 async def chat_completions(
     body: ChatCompletionRequest,
@@ -94,7 +99,8 @@ async def chat_completions(
         directory = await request.app.state.runtime.catalog.deployment_directory(tenant)
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(
-            status_code=503, detail="catalog service unavailable"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="catalog service unavailable",
         ) from error
     matching_deployments = [
         deployment
@@ -102,13 +108,17 @@ async def chat_completions(
         if deployment.name == body.model
     ]
     if not matching_deployments:
-        raise HTTPException(status_code=404, detail="model not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="model not found"
+        )
     if len(matching_deployments) > 1:
-        raise HTTPException(status_code=409, detail="model name is ambiguous")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="model name is ambiguous"
+        )
     deployment = matching_deployments[0]
     if body.temperature and not deployment.capabilities.temperature:
         raise HTTPException(
-            status_code=422,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="temperature is not supported by this deployment",
         )
     deployment_id = deployment.deployment_id
@@ -117,7 +127,9 @@ async def chat_completions(
     if idempotency_key is None:
         idempotency_key = str(uuid4())
     elif not idempotency_key or len(idempotency_key) > 255:
-        raise HTTPException(status_code=400, detail="invalid Idempotency-Key")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="invalid Idempotency-Key"
+        )
 
     task_id = uuid4()
     try:
@@ -134,24 +146,35 @@ async def chat_completions(
             task_id,
         )
     except TaskValidationError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    except RuntimeUnavailable as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
-    except TaskIdempotencyConflict as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
-    except httpx.HTTPStatusError as error:
-        if error.response.status_code == 404:
-            raise HTTPException(status_code=404, detail="model not found") from error
         raise HTTPException(
-            status_code=503, detail="catalog service unavailable"
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
+    except RuntimeUnavailable as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)
+        ) from error
+    except TaskIdempotencyConflict as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(error)
+        ) from error
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == status.HTTP_404_NOT_FOUND:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="model not found"
+            ) from error
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="catalog service unavailable",
         ) from error
     except httpx.HTTPError as error:
         raise HTTPException(
-            status_code=503, detail="catalog service unavailable"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="catalog service unavailable",
         ) from error
     except ValueError as error:
         raise HTTPException(
-            status_code=503, detail="catalog or tokenizer response was invalid"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="catalog or tokenizer response was invalid",
         ) from error
 
     chat_id = f"chatcmpl-{uuid4().hex}"
@@ -340,7 +363,11 @@ def _sse(payload: object) -> str:
 
 def _task_failure(code: str, message: str) -> HTTPException:
     if code == "insufficient_balance":
-        return HTTPException(status_code=402, detail=message)
+        return HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=message
+        )
     if code == "daily_trial_limit_reached":
-        return HTTPException(status_code=429, detail=message)
-    return HTTPException(status_code=502, detail=message)
+        return HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message
+        )
+    return HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=message)

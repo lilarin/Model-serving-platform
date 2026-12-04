@@ -61,24 +61,35 @@ async def create_task(
             body.task_id,
         )
     except TaskValidationError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    except RuntimeUnavailable as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
-    except TaskIdempotencyConflict as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
-    except httpx.HTTPStatusError as error:
-        if error.response.status_code == 404:
-            raise HTTPException(status_code=404, detail="model not found") from error
         raise HTTPException(
-            status_code=503, detail="catalog or tokenizer service unavailable"
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
+    except RuntimeUnavailable as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)
+        ) from error
+    except TaskIdempotencyConflict as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(error)
+        ) from error
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == status.HTTP_404_NOT_FOUND:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="model not found"
+            ) from error
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="catalog or tokenizer service unavailable",
         ) from error
     except httpx.HTTPError as error:
         raise HTTPException(
-            status_code=503, detail="catalog or tokenizer service unavailable"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="catalog or tokenizer service unavailable",
         ) from error
     except ValueError as error:
         raise HTTPException(
-            status_code=503, detail="catalog or tokenizer response was invalid"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="catalog or tokenizer response was invalid",
         ) from error
 
     return TaskAccepted(
@@ -106,7 +117,9 @@ async def get_task_result(
             try:
                 task = await service.get(task_id, tenant_id)
             except LookupError as error:
-                raise HTTPException(status_code=404, detail="task not found") from error
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="task not found"
+                ) from error
 
             if task.state == TaskState.SUCCEEDED:
                 return TaskResult(
@@ -117,7 +130,9 @@ async def get_task_result(
                     completed_at=task.completed_at,
                 )
             if task.state == TaskState.FAILED:
-                raise HTTPException(status_code=502, detail=task.message)
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY, detail=task.message
+                )
 
             await pubsub.get_message(
                 ignore_subscribe_messages=True,
@@ -137,7 +152,9 @@ async def get_task_events(
     try:
         await service.get(task_id, tenant_id)
     except LookupError as error:
-        raise HTTPException(status_code=404, detail="task not found") from error
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="task not found"
+        ) from error
 
     return StreamingResponse(
         stream_task_events(request, service, task_id, tenant_id),

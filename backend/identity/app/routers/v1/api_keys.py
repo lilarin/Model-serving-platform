@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.dependencies.auth import IdentityDependency
 from app.dependencies.services import api_key_service
@@ -11,7 +11,7 @@ from src.services.api_keys import ApiKeyService
 router = APIRouter()
 
 
-@router.post("", response_model=ApiKeyCreated, status_code=201)
+@router.post("", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED)
 async def create_key(
     payload: CreateApiKeyRequest,
     identity: IdentityDependency,
@@ -40,7 +40,7 @@ async def list_keys(
     ]
 
 
-@router.delete("/{key_id}", status_code=204)
+@router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_key(
     key_id: UUID,
     identity: IdentityDependency,
@@ -49,5 +49,7 @@ async def revoke_key(
     try:
         await service.revoke(key_id, identity)
     except LookupError as error:
-        raise HTTPException(status_code=404, detail="api key not found") from error
-    return Response(status_code=204)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="api key not found"
+        ) from error
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

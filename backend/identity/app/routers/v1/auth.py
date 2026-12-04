@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.dependencies.services import identity_service
 from app.schemas.identity import AuthResponse, LoginRequest, RegisterRequest
@@ -14,7 +14,9 @@ def _auth_response(token: str, identity: Identity) -> AuthResponse:
     )
 
 
-@router.post("/register", response_model=AuthResponse, status_code=201)
+@router.post(
+    "/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED
+)
 async def register(
     payload: RegisterRequest, service: IdentityService = Depends(identity_service)
 ) -> AuthResponse:
@@ -22,7 +24,7 @@ async def register(
         token, identity = await service.register(payload.email, payload.password)
     except FileExistsError as error:
         raise HTTPException(
-            status_code=409, detail="email already registered"
+            status_code=status.HTTP_409_CONFLICT, detail="email already registered"
         ) from error
     return _auth_response(token, identity)
 
@@ -34,5 +36,7 @@ async def login(
     try:
         token, identity = await service.login(payload.email, payload.password)
     except LookupError as error:
-        raise HTTPException(status_code=401, detail="invalid credentials") from error
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid credentials"
+        ) from error
     return _auth_response(token, identity)

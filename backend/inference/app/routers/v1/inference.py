@@ -63,24 +63,35 @@ async def _create_task(
             operation,
         )
     except TaskValidationError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    except RuntimeUnavailable as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
-    except TaskIdempotencyConflict as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
-    except httpx.HTTPStatusError as error:
-        if error.response.status_code == 404:
-            raise HTTPException(status_code=404, detail="model not found") from error
         raise HTTPException(
-            status_code=503, detail="catalog or tokenizer service unavailable"
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
+    except RuntimeUnavailable as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)
+        ) from error
+    except TaskIdempotencyConflict as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(error)
+        ) from error
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == status.HTTP_404_NOT_FOUND:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="model not found"
+            ) from error
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="catalog or tokenizer service unavailable",
         ) from error
     except httpx.HTTPError as error:
         raise HTTPException(
-            status_code=503, detail="catalog or tokenizer service unavailable"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="catalog or tokenizer service unavailable",
         ) from error
     except ValueError as error:
         raise HTTPException(
-            status_code=503, detail="catalog or tokenizer response was invalid"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="catalog or tokenizer response was invalid",
         ) from error
     return TaskAccepted(
         task_id=result.task_id,
@@ -134,7 +145,9 @@ async def get_task(
     try:
         record = await service.get_details(task_id, tenant)
     except LookupError as error:
-        raise HTTPException(status_code=404, detail="task not found") from error
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="task not found"
+        ) from error
     status_record = record.status
     if isinstance(status_record, SucceededRecord):
         status_value = TaskHistorySucceeded(
@@ -178,7 +191,10 @@ async def list_tasks(
 ) -> Page[TaskHistoryItem]:
     settings = request.app.state.runtime.settings
     if limit > settings.max_page_size:
-        raise HTTPException(status_code=422, detail="limit exceeds configured maximum")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="limit exceeds configured maximum",
+        )
     records, total = await service.list_tasks(tenant, page, limit)
     return Page(
         items=[_history_item(record) for record in records],
@@ -197,9 +213,13 @@ async def get_task_result(
     try:
         result = await service.get_result(task_id, tenant)
     except TaskResultNotReady as error:
-        raise HTTPException(status_code=409, detail="result_not_ready") from error
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="result_not_ready"
+        ) from error
     except LookupError as error:
-        raise HTTPException(status_code=409, detail="result_not_ready") from error
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="result_not_ready"
+        ) from error
     return TaskResultResponse(
         task_id=task_id,
         text=result.text,

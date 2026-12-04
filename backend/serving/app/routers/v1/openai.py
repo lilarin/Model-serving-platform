@@ -10,7 +10,7 @@ from common.schemas.inference import (
     TaskStreamDelta,
     TaskStreamFailed,
 )
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 
 from app.dependencies.auth import current_credential
@@ -41,7 +41,8 @@ async def list_models(
         deployments = await service.available_deployments(credential.tenant_id)
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(
-            status_code=503, detail="model catalog unavailable"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="model catalog unavailable",
         ) from error
     return OpenAIModelList(
         data=[
@@ -64,22 +65,28 @@ async def chat_completions(
 ) -> ChatCompletionResponse | StreamingResponse:
     key = str(uuid4()) if idempotency_key is None else idempotency_key
     if not key or len(key) > 255:
-        raise HTTPException(status_code=400, detail="invalid Idempotency-Key")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="invalid Idempotency-Key"
+        )
     try:
         matches = await service.find_deployment(credential.tenant_id, body.model)
         if not matches:
-            raise HTTPException(status_code=404, detail="model not found")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="model not found"
+            )
         if len(matches) > 1:
-            raise HTTPException(status_code=409, detail="model name is ambiguous")
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="model name is ambiguous"
+            )
         deployment = matches[0]
         if body.temperature and not deployment.capabilities.temperature:
             raise HTTPException(
-                status_code=422,
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="temperature is not supported by this deployment",
             )
         if body.stream and not deployment.capabilities.streaming:
             raise HTTPException(
-                status_code=422,
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="streaming is not supported by this deployment",
             )
         accepted = await service.create_task(
@@ -97,7 +104,8 @@ async def chat_completions(
         raise _upstream_error(error) from error
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(
-            status_code=503, detail="upstream service unavailable"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="upstream service unavailable",
         ) from error
 
     completion_id = f"chatcmpl-{uuid4().hex}"
@@ -122,7 +130,8 @@ async def chat_completions(
         raise _upstream_error(error) from error
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(
-            status_code=503, detail="inference service unavailable"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="inference service unavailable",
         ) from error
     return ChatCompletionResponse(
         id=completion_id,
@@ -141,7 +150,13 @@ async def chat_completions(
 
 def _upstream_error(error: httpx.HTTPStatusError) -> HTTPException:
     status_code = error.response.status_code
-    if status_code in (402, 404, 409, 422, 429):
+    if status_code in (
+        status.HTTP_402_PAYMENT_REQUIRED,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_409_CONFLICT,
+        status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status.HTTP_429_TOO_MANY_REQUESTS,
+    ):
         try:
             payload = error.response.json()
             detail = payload.get("error")
@@ -153,7 +168,10 @@ def _upstream_error(error: httpx.HTTPStatusError) -> HTTPException:
         except (ValueError, AttributeError):
             message = "inference request failed"
         return HTTPException(status_code=status_code, detail=message)
-    return HTTPException(status_code=503, detail="upstream service unavailable")
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="upstream service unavailable",
+    )
 
 
 async def stream_completion(

@@ -4,6 +4,7 @@ import asyncio
 from typing import cast
 from uuid import UUID, uuid4
 
+from fastapi import status
 from kubernetes.aio import client, config
 from kubernetes.aio.client import Configuration
 from kubernetes.aio.client.exceptions import ApiException
@@ -224,13 +225,13 @@ class KubernetesModelRuntime:
         try:
             await self._core.read_namespaced_service(name, self._namespace)
         except ApiException as error:
-            if error.status != 404:  # pyright: ignore[reportUnknownMemberType]
+            if error.status != status.HTTP_404_NOT_FOUND:  # pyright: ignore[reportUnknownMemberType]
                 raise
             try:
                 await self._core.create_namespaced_service(self._namespace, service)
                 return
             except ApiException as create_error:
-                if create_error.status != 409:  # pyright: ignore[reportUnknownMemberType]
+                if create_error.status != status.HTTP_409_CONFLICT:  # pyright: ignore[reportUnknownMemberType]
                     raise
         await self._core.patch_namespaced_service(
             name,
@@ -246,7 +247,7 @@ class KubernetesModelRuntime:
         try:
             await self._apps.read_namespaced_deployment(name, self._namespace)
         except ApiException as error:
-            if error.status != 404:  # pyright: ignore[reportUnknownMemberType]
+            if error.status != status.HTTP_404_NOT_FOUND:  # pyright: ignore[reportUnknownMemberType]
                 raise
             try:
                 await self._apps.create_namespaced_deployment(
@@ -254,7 +255,7 @@ class KubernetesModelRuntime:
                 )
                 return
             except ApiException as create_error:
-                if create_error.status != 409:  # pyright: ignore[reportUnknownMemberType]
+                if create_error.status != status.HTTP_409_CONFLICT:  # pyright: ignore[reportUnknownMemberType]
                     raise
         await self._apps.patch_namespaced_deployment(
             name,
@@ -279,7 +280,10 @@ class KubernetesModelRuntime:
 
     @staticmethod
     def is_not_found(error: BaseException) -> bool:
-        return isinstance(error, ApiException) and error.status == 404  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        return (
+            isinstance(error, ApiException)
+            and error.status == status.HTTP_404_NOT_FOUND
+        )  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
 
     async def scale_to_zero(self, name: str) -> None:
         await self._apps.patch_namespaced_deployment_scale(

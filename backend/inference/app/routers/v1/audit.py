@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.dependencies.services import admin_tenant_id, audit_service
 from app.schemas.audit import AuditEvent
@@ -21,7 +21,9 @@ async def audit_events(
     try:
         items, total = await service.list(tenant, page, limit)
     except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
     return Page(
         items=[
             AuditEvent(

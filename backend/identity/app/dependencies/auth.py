@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from common.schemas.credentials import CredentialResolved
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import PyJWTError
 
@@ -21,7 +21,7 @@ async def current_identity(
 ) -> Identity:
     if credentials is None:
         raise HTTPException(
-            status_code=401,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="unauthenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
@@ -38,7 +38,7 @@ async def current_identity(
                 role=Role(result.role.value),
             )
         raise HTTPException(
-            status_code=401,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="unauthenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
@@ -49,5 +49,7 @@ IdentityDependency = Annotated[Identity, Depends(current_identity)]
 
 async def admin_identity(identity: IdentityDependency) -> Identity:
     if identity.role is not Role.ADMIN:
-        raise HTTPException(status_code=403, detail="admin access required")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="admin access required"
+        )
     return identity

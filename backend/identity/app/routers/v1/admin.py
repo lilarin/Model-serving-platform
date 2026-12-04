@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.dependencies.services import tenant_administration_service
 from app.schemas.admin import Page, TenantAccountView
@@ -19,10 +19,16 @@ async def list_tenants(
     ],
 ) -> Page[TenantAccountView]:
     if limit > request.app.state.settings.max_page_size:
-        raise HTTPException(status_code=422, detail="limit exceeds configured maximum")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="limit exceeds configured maximum",
+        )
     items, total = await service.list_tenants(page, limit)
     return Page[TenantAccountView](
-        items=[TenantAccountView.model_validate(item, from_attributes=True) for item in items],
+        items=[
+            TenantAccountView.model_validate(item, from_attributes=True)
+            for item in items
+        ],
         page=page,
         limit=limit,
         total=total,
