@@ -1,5 +1,0 @@
-IDENTITY_EVENTS_STREAM = "platform.events"
-IDENTITY_EVENT_ACKS_STREAM = "platform.event-acks"
-INFERENCE_TASKS_STREAM = "platform.tasks"
-BILLING_OUTCOMES_STREAM = "platform.billing.outcomes"
-BILLING_OUTCOME_ACK_STREAM = "platform.billing.outcome-acks"
