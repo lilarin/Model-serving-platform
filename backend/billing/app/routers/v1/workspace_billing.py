@@ -10,7 +10,6 @@ from app.schemas.billing import (
     Page,
     PublicLedgerResponse,
 )
-from src.exceptions.billing import WalletNotFound
 from src.services.billing import BillingService
 
 router = APIRouter()
@@ -21,12 +20,7 @@ async def balance(
     identity: Annotated[RequestIdentity, Depends(current_identity)],
     service: Annotated[BillingService, Depends(billing_service)],
 ) -> BalanceResponse:
-    try:
-        wallet = await service.balance(identity.tenant_id)
-    except WalletNotFound as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="wallet not found"
-        ) from error
+    wallet = await service.balance(identity.tenant_id)
     return BalanceResponse(
         tenant_id=identity.tenant_id,
         available_eur=wallet.available_eur,

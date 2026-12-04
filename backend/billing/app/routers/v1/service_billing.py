@@ -3,16 +3,18 @@ from uuid import UUID
 
 from common.middlewares.response_wrapper import wrap_response
 from common.schemas.billing import (
+    BillingReleaseRequest,
+    BillingReleaseResponse,
     BillingReserveRequest,
     BillingReserveResponse,
+    BillingSettleRequest,
+    BillingSettleResponse,
     TenantWalletSummariesRequest,
     TenantWalletSummariesResponse,
     TenantWalletSummary,
 )
 from common.schemas.catalog import DeploymentRate
-from common.schemas.identity import TenantRegistered
 from common.schemas.responses import UniformResponseSchema
-from common.schemas.tasks import InferenceTaskFailed, InferenceTaskSucceeded
 from fastapi import APIRouter, Depends, Query
 
 from app.dependencies.services import billing_service
@@ -27,15 +29,6 @@ from src.services.billing import BillingService
 router = APIRouter()
 
 
-@router.post("/events/tenant-registered", response_model=UniformResponseSchema[None])
-@wrap_response
-async def tenant_registered(
-    event: TenantRegistered,
-    service: Annotated[BillingService, Depends(billing_service)],
-) -> None:
-    await service.tenant_registered(event)
-
-
 @router.post("/reserve", response_model=UniformResponseSchema[BillingReserveResponse])
 @wrap_response
 async def reserve(
@@ -45,22 +38,22 @@ async def reserve(
     return await service.reserve(request)
 
 
-@router.post("/events/task-succeeded", response_model=UniformResponseSchema[None])
+@router.post("/settle", response_model=UniformResponseSchema[BillingSettleResponse])
 @wrap_response
-async def task_succeeded(
-    event: InferenceTaskSucceeded,
+async def settle(
+    request: BillingSettleRequest,
     service: Annotated[BillingService, Depends(billing_service)],
-) -> None:
-    await service.consume(event)
+) -> BillingSettleResponse:
+    return await service.settle(request)
 
 
-@router.post("/events/task-failed", response_model=UniformResponseSchema[None])
+@router.post("/release", response_model=UniformResponseSchema[BillingReleaseResponse])
 @wrap_response
-async def task_failed(
-    event: InferenceTaskFailed,
+async def release(
+    request: BillingReleaseRequest,
     service: Annotated[BillingService, Depends(billing_service)],
-) -> None:
-    await service.consume(event)
+) -> BillingReleaseResponse:
+    return await service.release(request)
 
 
 @router.get("/rates", response_model=UniformResponseSchema[list[DeploymentRate]])
