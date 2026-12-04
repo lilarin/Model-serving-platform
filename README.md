@@ -128,7 +128,6 @@ The default image mode is `local`: the script builds images and imports them int
 - The local hostname helper changes Windows networking configuration and requires an elevated shell.
 - The example secrets and storage values are for local development. Set your own values before starting the platform.
 
-## Further reading
+---
 
-- [Platform documentation](docs/)
-- [Research-Agent README — structure and presentation reference](https://github.com/lilarin/Research-Agent)
+[Back to top](#model-serving-platform)
