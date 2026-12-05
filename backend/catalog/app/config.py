@@ -31,9 +31,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(
         default_factory=list, alias="PLATFORM_CATALOG_CORS_ORIGINS"
     )
-    identity_service_url: str = Field(
-        default="http://identity:8000", alias="PLATFORM_CATALOG_IDENTITY_URL"
-    )
+    identity_service_url: str = "http://identity:8000"
     mlflow_tracking_uri: str = Field(alias="PLATFORM_CATALOG_MLFLOW_TRACKING_URI")
     mlflow_admin_username: str = Field(alias="PLATFORM_MLFLOW_ADMIN_USERNAME")
     mlflow_admin_password: SecretStr = Field(alias="PLATFORM_MLFLOW_ADMIN_PASSWORD")
@@ -66,6 +64,8 @@ class Settings(BaseSettings):
     model_start_timeout_seconds: float = Field(default=300, gt=0)
     poll_interval_seconds: float = Field(default=5, gt=0)
     vllm_max_model_len: int = Field(default=2048, gt=0)
+    model_max_input_characters: int = Field(default=8192, gt=0)
+    model_max_temperature: float = Field(default=2.0, ge=0)
     vllm_max_num_seqs: int = Field(default=1, gt=0)
     vllm_swap_space_gib: Decimal = Field(default=Decimal(0), ge=0)
     model_runtime_cpu_request: str = "500m"
