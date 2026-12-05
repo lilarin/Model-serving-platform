@@ -23,4 +23,3 @@ class IdentityClient:
             .model_validate_json(response.content)
             .data
         )
-
