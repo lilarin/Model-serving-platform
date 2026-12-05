@@ -74,33 +74,96 @@ class MLflowRegistry:
                 experiment_id = client.create_experiment(registry_name)
             else:
                 experiment_id = experiment.experiment_id
+            created_registered_model = False
             try:
                 client.get_registered_model(registry_name)
             except MlflowException as error:
                 if error.error_code != "RESOURCE_DOES_NOT_EXIST":
                     raise
                 client.create_registered_model(registry_name)
+                created_registered_model = True
 
-            run = client.create_run(
-                experiment_id=experiment_id,
-                tags={"mlflow.runName": f"publish-{registry_name}"},
-            )
+            run_id = None
             try:
+                run = client.create_run(
+                    experiment_id=experiment_id,
+                    tags={"mlflow.runName": f"publish-{registry_name}"},
+                )
+                run_id = run.info.run_id
                 client.log_artifacts(
-                    run.info.run_id,
+                    run_id,
                     str(source_directory),
                     artifact_path="model",
                 )
                 version = client.create_model_version(
                     name=registry_name,
-                    source=f"runs:/{run.info.run_id}/model",
-                    run_id=run.info.run_id,
+                    source=f"runs:/{run_id}/model",
+                    run_id=run_id,
                 )
-                client.set_terminated(run.info.run_id, status="FINISHED")
-            except Exception:
-                client.set_terminated(run.info.run_id, status="FAILED")
+                client.set_terminated(run_id, status="FINISHED")
+            except Exception as publication_error:
+                rollback_errors = []
+                versions_removed = True
+                if run_id is not None:
+                    try:
+                        versions = client.search_model_versions(
+                            f"name='{registry_name}'"
+                        )
+                        for item in versions:
+                            if item.run_id == run_id:
+                                client.delete_model_version(
+                                    registry_name, str(item.version)
+                                )
+                    except Exception as error:
+                        versions_removed = False
+                        rollback_errors.append(error)
+
+                    if versions_removed:
+                        try:
+                            client.set_terminated(run_id, status="FAILED")
+                        except Exception as error:
+                            rollback_errors.append(error)
+                        try:
+                            client.delete_run(run_id)
+                        except Exception as error:
+                            rollback_errors.append(error)
+
+                if created_registered_model and versions_removed:
+                    try:
+                        if not client.search_model_versions(
+                            f"name='{registry_name}'"
+                        ):
+                            client.delete_registered_model(registry_name)
+                    except Exception as error:
+                        rollback_errors.append(error)
+
+                if rollback_errors:
+                    publication_error.add_note(
+                        "MLflow rollback was incomplete: "
+                        + "; ".join(str(error) for error in rollback_errors)
+                    )
                 raise
             return f"models:/{registry_name}/{version.version}"
+
+    def delete_version(
+        self,
+        registry_name: str,
+        registry_version: str,
+        delete_registered_model: bool,
+    ) -> None:
+        with _tracking_environment(self._credentials):
+            client = MlflowClient(tracking_uri=self._credentials.publish_tracking_uri)
+            other_versions = any(
+                str(item.version) != registry_version
+                for item in client.search_model_versions(f"name='{registry_name}'")
+            )
+            version = client.get_model_version(registry_name, registry_version)
+            client.delete_model_version(registry_name, registry_version)
+            if version.source.startswith("runs:/"):
+                run_id = version.source.removeprefix("runs:/").split("/", maxsplit=1)[0]
+                client.delete_run(run_id)
+            if delete_registered_model and not other_versions:
+                client.delete_registered_model(registry_name)
 
 
 @contextmanager
