@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.routers.v1.router import router
 from app.runtime import open_runtime
+from src.tasks.worker import consume_requests
 
 settings = get_settings()
 
@@ -17,7 +18,14 @@ settings = get_settings()
 async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     async with open_runtime(settings) as runtime:
         application.state.runtime = runtime
-        yield
+        async with consume_requests(
+            runtime.rabbitmq,
+            runtime.model_runtime,
+            runtime.billing,
+            runtime.settings.inference_retry_delay_seconds,
+            runtime.settings.inference_max_attempts,
+        ):
+            yield
 
 
 app = FastAPI(
