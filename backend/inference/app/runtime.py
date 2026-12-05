@@ -2,18 +2,19 @@ from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
+import aio_pika
 import httpx
-from redis.asyncio import Redis
-from tortoise.contrib.fastapi import RegisterTortoise
+from aio_pika import ExchangeType
+from aio_pika.abc import AbstractChannel, AbstractExchange, AbstractRobustConnection
+from common.enums.messaging import EXCHANGE_NAME
 
 from app.config import Settings
-from app.database import database_config
+from src.integrations.runtime import RuntimeClient
 from src.integrations.service_clients import (
     BillingClient,
     CatalogClient,
     IdentityClient,
 )
-from src.integrations.streaming import TaskStreamNotifier
 
 
 @dataclass(slots=True)
@@ -22,20 +23,17 @@ class InferenceRuntime:
     identity: IdentityClient
     billing: BillingClient
     catalog: CatalogClient
-    stream_notifier: TaskStreamNotifier
+    model_runtime: RuntimeClient
+    rabbitmq: AbstractRobustConnection
+    channel: AbstractChannel
+    exchange: AbstractExchange
 
 
 @asynccontextmanager
 async def open_runtime(settings: Settings) -> AsyncGenerator[InferenceRuntime, None]:
     async with AsyncExitStack() as stack:
-        await stack.enter_async_context(
-            RegisterTortoise(config=database_config(settings.database_url))
-        )
-        headers = {
-            "Authorization": (
-                f"Bearer {settings.internal_auth_secret.get_secret_value()}"
-            )
-        }
+        token = settings.internal_auth_secret.get_secret_value()
+        headers = {"Authorization": f"Bearer {token}"}
         identity_http = await stack.enter_async_context(
             httpx.AsyncClient(
                 base_url=settings.identity_url,
@@ -64,17 +62,21 @@ async def open_runtime(settings: Settings) -> AsyncGenerator[InferenceRuntime, N
                 timeout=settings.request_timeout_seconds,
             )
         )
-        redis = Redis.from_url(  # pyright: ignore[reportUnknownMemberType]
-            settings.redis_url,
-            decode_responses=True,
-            socket_timeout=settings.request_timeout_seconds,
-            socket_connect_timeout=settings.request_timeout_seconds,
+        rabbitmq = await aio_pika.connect_robust(
+            settings.rabbitmq_url.get_secret_value()
         )
-        stack.push_async_callback(redis.aclose)
+        stack.push_async_callback(rabbitmq.close)
+        channel = await rabbitmq.channel(publisher_confirms=True)
+        exchange = await channel.declare_exchange(
+            EXCHANGE_NAME, ExchangeType.TOPIC, durable=True
+        )
         yield InferenceRuntime(
-            settings=settings,
-            identity=IdentityClient(identity_http),
-            billing=BillingClient(billing_http),
-            catalog=CatalogClient(catalog_http, runtime_http),
-            stream_notifier=TaskStreamNotifier(redis, settings.event_stream),
+            settings,
+            IdentityClient(identity_http),
+            BillingClient(billing_http),
+            CatalogClient(catalog_http, runtime_http),
+            RuntimeClient(runtime_http),
+            rabbitmq,
+            channel,
+            exchange,
         )

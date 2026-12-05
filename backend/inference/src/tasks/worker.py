@@ -1,119 +1,206 @@
-import asyncio
 import logging
-from typing import Any, cast
-from uuid import UUID
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
+from datetime import UTC, datetime
 
-import httpx
-from arq import Retry
-from common.enums.inference import InferenceFailureCode
-from redis.asyncio import Redis
-from redis.exceptions import RedisError
+import aio_pika
+from aio_pika import ExchangeType
+from aio_pika.abc import (
+    AbstractChannel,
+    AbstractExchange,
+    AbstractIncomingMessage,
+    AbstractRobustConnection,
+)
+from common.enums.billing import ReservationOperation, ReservationReleaseReason
+from common.enums.messaging import EXCHANGE_NAME, INFERENCE_REQUESTS_QUEUE
+from common.integrations.rabbitmq import declare_retryable_queue, retry_or_dead_letter
+from common.schemas.billing import (
+    BillableReserveRequest,
+    BillingReleaseRequest,
+    BillingSettleRequest,
+    ReservationRejected,
+    TrialReserveRequest,
+)
 
-from app.config import Settings
-from src.exceptions.task_execution import StaleAttemptError
 from src.integrations.runtime import RuntimeClient
-from src.integrations.streaming import TaskStreamNotifier
+from src.integrations.service_clients import BillingClient
+from src.schemas.request import InferenceReply, InferenceRequest
 from src.schemas.streaming import StreamCompleted, StreamDelta
-from src.services.task_operations import InferenceTaskOperations
+from src.schemas.tasks import ChatInput
 
 logger = logging.getLogger(__name__)
 
 
-def failure_code(error: BaseException) -> InferenceFailureCode:
-    if isinstance(error, (asyncio.CancelledError, httpx.TimeoutException)):
-        return InferenceFailureCode.INFERENCE_TIMEOUT
-    if isinstance(error, httpx.ConnectError):
-        return InferenceFailureCode.ENGINE_UNAVAILABLE
-    return InferenceFailureCode.ENGINE_ERROR
-
-
-async def notify_task_change(notifier: TaskStreamNotifier, task_id: UUID) -> None:
-    try:
-        await notifier.publish(task_id)
-    except RedisError:
-        logger.exception("Task stream notification failed")
-
-
-async def process_task(ctx: dict[str, Any], task_id: str) -> None:
-    task_uuid = UUID(task_id)
-    operations = cast(InferenceTaskOperations, ctx["operations"])
-    runtime = cast(RuntimeClient, ctx["runtime"])
-    redis = cast(Redis, ctx["redis"])
-    settings = cast(Settings, ctx["settings"])
-    notifier = TaskStreamNotifier(redis, settings.event_stream)
-    task = await operations.claim_task(
-        task_uuid,
-        settings.worker_id,
-        settings.max_attempts,
+async def reply(
+    channel: AbstractChannel,
+    message: AbstractIncomingMessage,
+    payload: InferenceReply,
+) -> None:
+    await channel.default_exchange.publish(
+        aio_pika.Message(
+            body=payload.model_dump_json().encode(),
+            correlation_id=message.correlation_id,
+            content_type="application/json",
+            delivery_mode=aio_pika.DeliveryMode.NOT_PERSISTENT,
+        ),
+        routing_key=message.reply_to,
     )
-    if task is None:
-        await notify_task_change(notifier, task_uuid)
-        return
 
-    streaming = task.input_payload.get("stream") is True
-    stream_sequence = 0
+
+async def process(
+    channel: AbstractChannel,
+    message: AbstractIncomingMessage,
+    runtime: RuntimeClient,
+    billing: BillingClient,
+) -> None:
+    request = InferenceRequest.model_validate_json(message.body)
+    if request.operation == ReservationOperation.TRIAL:
+        reservation_request = TrialReserveRequest(
+            schema_version="v1",
+            operation=ReservationOperation.TRIAL,
+            task_id=request.task_id,
+            tenant_id=request.tenant_id,
+            deployment_id=request.deployment_id,
+            deployment_name=request.deployment_name,
+            accepted_at=request.accepted_at,
+            input_tokens=request.input_tokens,
+        )
+    else:
+        reservation_request = BillableReserveRequest(
+            schema_version="v1",
+            operation=ReservationOperation.BILLABLE,
+            task_id=request.task_id,
+            tenant_id=request.tenant_id,
+            deployment_id=request.deployment_id,
+            deployment_name=request.deployment_name,
+            accepted_at=request.accepted_at,
+            input_tokens=request.input_tokens,
+            max_output_tokens=request.generation.max_output_tokens,
+        )
+    reservation = await billing.reserve(reservation_request)
+    if isinstance(reservation, ReservationRejected):
+        await reply(
+            channel,
+            message,
+            InferenceReply(
+                kind="error",
+                code=reservation.reason.value,
+                message=reservation.reason.value,
+            ),
+        )
+        return
+    snapshot = request.snapshot.model_dump(mode="json")
+    input_data = request.input.model_dump(mode="json")
+    generation = request.generation.model_dump()
     try:
-        if task.snapshot is None:
-            raise ValueError("task has no deployment snapshot")
-        if streaming:
-            output_parts: list[str] = []
+        if isinstance(request.input, ChatInput) and request.input.stream:
             usage: StreamCompleted | None = None
             async for event in runtime.stream_generate(
-                task.snapshot,
-                task.input_payload,
-                task.generation_payload,
+                snapshot, input_data, generation
             ):
                 if isinstance(event, StreamDelta):
-                    await operations.append_stream_delta(
-                        task.task_id,
-                        task.attempt_id,
-                        stream_sequence,
-                        event.content,
+                    await reply(
+                        channel,
+                        message,
+                        InferenceReply(kind="delta", content=event.content),
                     )
-                    output_parts.append(event.content)
-                    stream_sequence += 1
-                    await notify_task_change(notifier, task.task_id)
                 else:
                     usage = event
             if usage is None:
-                raise RuntimeError("model runtime did not return final token usage")
-            output = "".join(output_parts)
-            input_tokens = usage.input_tokens
-            output_tokens = usage.output_tokens
+                raise RuntimeError("runtime did not return final usage")
+            output = None
+            input_tokens, output_tokens = usage.input_tokens, usage.output_tokens
         else:
             output, input_tokens, output_tokens = await runtime.generate(
-                task.snapshot,
-                task.input_payload,
-                task.generation_payload,
+                snapshot, input_data, generation
             )
-        await operations.finish_task(
-            task.task_id,
-            task.attempt_id,
-            output,
-            input_tokens,
-            output_tokens,
-            streaming,
-            stream_sequence,
+        completed_at = datetime.now(UTC)
+        await billing.settle(
+            BillingSettleRequest(
+                schema_version="v1",
+                task_id=request.task_id,
+                tenant_id=request.tenant_id,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                completed_at=completed_at,
+            )
         )
-    except StaleAttemptError:
-        return
-    except (Exception, asyncio.CancelledError) as error:
-        try:
-            retry = await operations.retry_or_fail(
-                task.task_id,
-                task.attempt_id,
-                task.attempt_number,
-                settings.max_attempts,
-                failure_code(error),
-                str(error),
-                streaming,
-                stream_sequence,
+        await reply(
+            channel,
+            message,
+            InferenceReply(
+                kind="completed",
+                output=output,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                completed_at=completed_at,
+            ),
+        )
+    except Exception as error:
+        await billing.release(
+            BillingReleaseRequest(
+                schema_version="v1",
+                task_id=request.task_id,
+                tenant_id=request.tenant_id,
+                reason=ReservationReleaseReason.TASK_FAILED,
+                completed_at=datetime.now(UTC),
             )
-        except StaleAttemptError:
-            return
-        await notify_task_change(notifier, task.task_id)
-        if retry:
-            raise Retry() from error
-        return
+        )
+        await reply(
+            channel,
+            message,
+            InferenceReply(kind="error", code="inference_failed", message=str(error)),
+        )
 
-    await notify_task_change(notifier, task.task_id)
+
+async def handle(
+    channel: AbstractChannel,
+    message: AbstractIncomingMessage,
+    runtime: RuntimeClient,
+    billing: BillingClient,
+    dead_exchange: AbstractExchange,
+    max_attempts: int,
+) -> None:
+    try:
+        await process(channel, message, runtime, billing)
+    except Exception:
+        logger.exception("Inference request failed before completion")
+        await retry_or_dead_letter(
+            message,
+            INFERENCE_REQUESTS_QUEUE,
+            dead_exchange,
+            max_attempts,
+        )
+    else:
+        await message.ack()
+
+
+@asynccontextmanager
+async def consume_requests(
+    connection: AbstractRobustConnection,
+    runtime: RuntimeClient,
+    billing: BillingClient,
+    retry_delay_seconds: int,
+    max_attempts: int,
+) -> AsyncIterator[None]:
+    async with AsyncExitStack() as stack:
+        channel = await connection.channel()
+        stack.push_async_callback(channel.close)
+        await channel.set_qos(prefetch_count=1)
+        exchange = await channel.declare_exchange(
+            EXCHANGE_NAME, ExchangeType.TOPIC, durable=True
+        )
+        queue, dead_exchange = await declare_retryable_queue(
+            channel,
+            exchange,
+            INFERENCE_REQUESTS_QUEUE,
+            INFERENCE_REQUESTS_QUEUE,
+            retry_delay_seconds,
+        )
+        consumer_tag = await queue.consume(
+            lambda message: handle(
+                channel, message, runtime, billing, dead_exchange, max_attempts
+            )
+        )
+        stack.push_async_callback(queue.cancel, consumer_tag)
+        yield
