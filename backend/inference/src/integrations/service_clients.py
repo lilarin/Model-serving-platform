@@ -3,7 +3,11 @@ from uuid import UUID
 import httpx
 from common.schemas.billing import (
     BillableReserveRequest,
+    BillingReleaseRequest,
+    BillingReleaseResponse,
     BillingReserveResponse,
+    BillingSettleRequest,
+    BillingSettleResponse,
     TrialReserveRequest,
 )
 from common.schemas.catalog import DeploymentDirectoryResponse, DeploymentRate
@@ -115,6 +119,28 @@ class BillingClient:
         response.raise_for_status()
         return (
             UniformResponseSchema[BillingReserveResponse]
+            .model_validate_json(response.content)
+            .data
+        )
+
+    async def settle(self, payload: BillingSettleRequest) -> BillingSettleResponse:
+        response = await self.http.post(
+            "/api/v1/billing/settle", json=payload.model_dump(mode="json")
+        )
+        response.raise_for_status()
+        return (
+            UniformResponseSchema[BillingSettleResponse]
+            .model_validate_json(response.content)
+            .data
+        )
+
+    async def release(self, payload: BillingReleaseRequest) -> BillingReleaseResponse:
+        response = await self.http.post(
+            "/api/v1/billing/release", json=payload.model_dump(mode="json")
+        )
+        response.raise_for_status()
+        return (
+            UniformResponseSchema[BillingReleaseResponse]
             .model_validate_json(response.content)
             .data
         )
