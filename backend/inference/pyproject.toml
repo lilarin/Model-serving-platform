@@ -3,14 +3,12 @@ name = "platform-inference"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "arq>=0.28,<0.29",
+  "aio-pika>=9.5,<10",
   "fastapi>=0.115,<1",
   "httpx>=0.28,<1",
   "pydantic>=2.10,<3",
   "pydantic-settings>=2.7,<3",
   "prometheus-fastapi-instrumentator>=8.1,<9",
-  "redis>=5.2,<6",
-  "tortoise-orm[asyncpg]>=1.1,<1.2",
   "tzdata; sys_platform == 'win32'",
   "uvicorn[standard]>=0.34,<1",
 ]
@@ -26,7 +24,7 @@ target-version = "py312"
 select = ["E", "F", "I"]
 
 [tool.pyright]
-include = ["app", "entrypoints", "models", "src"]
+include = ["app", "models", "src"]
 typeCheckingMode = "strict"
 reportMissingTypeStubs = false
 extraPaths = ["../common/.."]
