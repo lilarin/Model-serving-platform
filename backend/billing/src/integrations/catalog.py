@@ -10,13 +10,10 @@ class CatalogClient:
         self._http = http
 
     async def public_deployments(self) -> DeploymentDirectoryResponse:
-        response = await self._http.get(
-            "/api/v1/deployments/directory/public"
-        )
+        response = await self._http.get("/api/v1/deployments/directory/public")
         response.raise_for_status()
         return (
             UniformResponseSchema[DeploymentDirectoryResponse]
             .model_validate_json(response.content)
             .data
         )
-
