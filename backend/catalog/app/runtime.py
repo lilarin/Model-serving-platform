@@ -10,6 +10,7 @@ from app.database import database_config
 from src.dataclasses.kubernetes_runtime import KubernetesRuntimeSettings
 from src.integrations.identity import IdentityClient
 from src.integrations.kubernetes_runtime import KubernetesModelRuntime
+from src.integrations.mlflow_registry import MLflowCredentials, MLflowRegistry
 from src.integrations.runtime_tokenizer import HttpRuntimeTokenizer
 from src.repositories.runtime import PostgresRuntimeRepository
 from src.repositories.runtime_unit_of_work import PostgresModelRuntimeUnitOfWork
@@ -67,6 +68,17 @@ async def open_runtime(
         runtime_http = await stack.enter_async_context(
             httpx.AsyncClient(timeout=settings.request_timeout_seconds)
         )
+        mlflow_registry = MLflowRegistry(
+            MLflowCredentials(
+                tracking_uri=settings.mlflow_tracking_uri,
+                publish_tracking_uri=settings.mlflow_publish_tracking_uri,
+                admin_username=settings.mlflow_admin_username,
+                admin_password=settings.mlflow_admin_password.get_secret_value(),
+                runtime_username=settings.mlflow_runtime_username,
+                runtime_password=settings.mlflow_runtime_password.get_secret_value(),
+            )
+        )
+        await mlflow_registry.ensure_runtime_reader(runtime_http)
         identity_client = IdentityClient(
             runtime_http,
             settings.identity_service_url,
