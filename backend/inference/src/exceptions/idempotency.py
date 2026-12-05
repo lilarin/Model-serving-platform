@@ -1,2 +1,0 @@
-class IdempotencyConflict(ValueError):
-    pass
