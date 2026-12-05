@@ -186,6 +186,8 @@ class ModelRuntimeController:
                 if instance.enabled:
                     return
                 await self._runtime.scale_to_zero(instance.runtime_name)
+        except LookupError:
+            return
         except self._runtime.api_error_types as error:
             if not self._runtime.is_not_found(error):
                 logger.exception("Could not scale down disabled model runtime")
@@ -195,7 +197,7 @@ class ModelRuntimeController:
                 return
         try:
             await self._runtime.wait_scaled_down(listed_instance.runtime_name)
-        except self._runtime.api_error_types as error:
+        except self._runtime.api_error_types + (TimeoutError,) as error:
             if not self._runtime.is_not_found(error):
                 logger.exception("Could not wait for disabled model runtime")
                 await self._reconcile_state(
@@ -235,6 +237,7 @@ class ModelRuntimeController:
             )
 
     async def reconcile_loop(self) -> None:
+        await self.reconcile()
         while True:
             await asyncio.sleep(self._poll_interval_seconds)
             await self.reconcile()

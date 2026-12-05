@@ -52,13 +52,12 @@ class KubernetesModelRuntime:
         )
 
     def resource_names(self, revision_id: UUID) -> tuple[str, str, str]:
-        name = f"model-{revision_id.hex}"
-        endpoint = (
-            f"http://{name}.{self._namespace}.svc."
-            f"{self._settings.kubernetes_cluster_domain}:"
-            f"{self._settings.model_runtime_port}/v1"
+        return runtime_resource_names(
+            revision_id,
+            self._namespace,
+            self._settings.kubernetes_cluster_domain,
+            self._settings.model_runtime_port,
         )
-        return name, name, endpoint
 
     async def gpu_memory(self) -> GpuMemory:
         async with self._gpu_memory_lock:
@@ -507,6 +506,7 @@ class KubernetesModelRuntime:
             " time.sleep(1)"
         )
 
+
     @staticmethod
     def _labels(revision_id: UUID) -> dict[str, str]:
         return {
@@ -573,3 +573,11 @@ class KubernetesModelRuntime:
 
     async def close(self) -> None:
         await self._api_client.close()
+
+
+def runtime_resource_names(
+    revision_id: UUID, namespace: str, cluster_domain: str, port: int
+) -> tuple[str, str, str]:
+    name = f"model-{revision_id.hex}"
+    endpoint = f"http://{name}.{namespace}.svc.{cluster_domain}:{port}/v1"
+    return name, name, endpoint
