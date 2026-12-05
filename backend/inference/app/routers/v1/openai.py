@@ -1,14 +1,17 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
+import aio_pika
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from common.enums.billing import ReservationOperation
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from app.dependencies.services import inference_service, tenant_id
+from app.dependencies.services import tenant_id
 from app.runtime import InferenceRuntime
 from app.schemas.openai import (
     ChatCompletionChoice,
@@ -19,325 +22,215 @@ from app.schemas.openai import (
     OpenAIModel,
     OpenAIModelList,
 )
-from src.enums.task_state import TaskState
-from src.schemas.streaming import (
-    StreamCompleted,
-    StreamDelta,
-)
-from src.schemas.tasks import ChatInput, GenerationParameters, NoAdapter
-from src.services.inference import (
-    InferenceService,
-    RuntimeUnavailable,
-    TaskIdempotencyConflict,
-    TaskValidationError,
-)
+from src.integrations.request_reply import submit
+from src.schemas.request import InferenceReply, InferenceRequest
+from src.schemas.tasks import ChatInput, GenerationParameters
 
 router = APIRouter()
 
 
 @router.get("/models")
 async def list_models(
-    request: Request,
-    tenant: Annotated[UUID, Depends(tenant_id)],
+    request: Request, tenant: Annotated[UUID, Depends(tenant_id)]
 ) -> OpenAIModelList:
+    runtime: InferenceRuntime = request.app.state.runtime
     try:
-        runtime: InferenceRuntime = request.app.state.runtime
         directory, rates = await asyncio.gather(
             runtime.catalog.deployment_directory(tenant), runtime.billing.rates()
         )
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="model catalog or billing service unavailable",
+            status_code=503, detail="model catalog or billing service unavailable"
         ) from error
-    priced_deployments = {rate.deployment_id for rate in rates}
+    priced = {rate.deployment_id for rate in rates}
     return OpenAIModelList(
         data=[
             OpenAIModel(
-                id=deployment.name,
-                owned_by="platform",
-                capabilities=deployment.capabilities,
+                id=item.name, owned_by="platform", capabilities=item.capabilities
             )
-            for deployment in directory.deployments
-            if deployment.deployment_id in priced_deployments
+            for item in directory.deployments
+            if item.deployment_id in priced
         ]
     )
 
 
-@router.post(
-    "/chat/completions",
-    response_model=ChatCompletionResponse,
-    openapi_extra={
-        "requestBody": {
-            "content": {
-                "application/json": {
-                    "example": {
-                        "model": "REPLACE_WITH_MODEL_ID_FROM_GET_V1_MODELS",
-                        "messages": [
-                            {"role": "user", "content": "Hello, how are you?"}
-                        ],
-                        "max_completion_tokens": 128,
-                        "temperature": 0.2,
-                    }
-                }
-            }
-        }
-    },
-    responses={
-        status.HTTP_200_OK: {
-            "content": {"text/event-stream": {"schema": {"type": "string"}}}
-        }
-    },
-)
+@router.post("/chat/completions", response_model=ChatCompletionResponse)
 async def chat_completions(
     body: ChatCompletionRequest,
     request: Request,
-    service: Annotated[InferenceService, Depends(inference_service)],
     tenant: Annotated[UUID, Depends(tenant_id)],
 ) -> ChatCompletionResponse | StreamingResponse:
+    runtime: InferenceRuntime = request.app.state.runtime
     try:
-        directory = await request.app.state.runtime.catalog.deployment_directory(tenant)
+        directory = await runtime.catalog.deployment_directory(tenant)
+        matches = [item for item in directory.deployments if item.name == body.model]
+        if not matches:
+            raise HTTPException(status_code=404, detail="model not found")
+        if len(matches) != 1:
+            raise HTTPException(status_code=409, detail="model name is ambiguous")
+        deployment = matches[0]
+        if body.temperature and not deployment.capabilities.temperature:
+            raise HTTPException(
+                status_code=422,
+                detail="temperature is not supported by this deployment",
+            )
+        snapshot = await runtime.catalog.snapshot(tenant, deployment.deployment_id)
+        if body.stream and not snapshot.streaming:
+            raise HTTPException(
+                status_code=422,
+                detail="streaming is not supported by deployment",
+            )
+        if body.max_completion_tokens > snapshot.max_output_tokens:
+            raise HTTPException(
+                status_code=422,
+                detail="max_completion_tokens exceeds deployment limit",
+            )
+        if body.temperature > snapshot.max_temperature:
+            raise HTTPException(
+                status_code=422, detail="temperature exceeds deployment limit"
+            )
+        messages = [message.model_dump() for message in body.messages]
+        input_length = sum(len(message["content"]) for message in messages)
+        if input_length > snapshot.max_input_characters:
+            raise HTTPException(
+                status_code=422, detail="input exceeds deployment limit"
+            )
+        input_tokens = await runtime.catalog.tokenize(
+            snapshot.deployment_revision_id, messages
+        )
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as error:
+        raise HTTPException(
+            status_code=404 if error.response.status_code == 404 else 503,
+            detail="model catalog unavailable",
+        ) from error
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="catalog service unavailable",
+            status_code=503, detail="model catalog or tokenizer service unavailable"
         ) from error
-    matching_deployments = [
-        deployment
-        for deployment in directory.deployments
-        if deployment.name == body.model
-    ]
-    if not matching_deployments:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="model not found"
-        )
-    if len(matching_deployments) > 1:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="model name is ambiguous"
-        )
-    deployment = matching_deployments[0]
-    if body.temperature and not deployment.capabilities.temperature:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="temperature is not supported by this deployment",
-        )
-    deployment_id = deployment.deployment_id
-
-    idempotency_key = request.headers.get("Idempotency-Key")
-    if idempotency_key is None:
-        idempotency_key = str(uuid4())
-    elif not idempotency_key or len(idempotency_key) > 255:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="invalid Idempotency-Key"
-        )
 
     task_id = uuid4()
+    accepted_at = datetime.now(UTC)
+    task_input = ChatInput(kind="chat", messages=body.messages, stream=body.stream)
+    payload = InferenceRequest(
+        task_id=task_id,
+        tenant_id=tenant,
+        deployment_id=deployment.deployment_id,
+        deployment_name=deployment.name,
+        snapshot=snapshot,
+        input=task_input,
+        generation=GenerationParameters(
+            max_output_tokens=body.max_completion_tokens, temperature=body.temperature
+        ),
+        input_tokens=input_tokens,
+        operation=ReservationOperation.BILLABLE,
+        accepted_at=accepted_at,
+    )
     try:
-        accepted = await service.create(
-            tenant,
-            deployment_id,
-            ChatInput(kind="chat", messages=body.messages, stream=body.stream),
-            GenerationParameters(
-                max_output_tokens=body.max_completion_tokens,
-                temperature=body.temperature,
-            ),
-            NoAdapter(kind="none"),
-            idempotency_key,
-            task_id,
-        )
-    except TaskValidationError as error:
+        reply_queue = await submit(runtime.channel, payload, runtime.exchange)
+    except Exception as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
-        ) from error
-    except RuntimeUnavailable as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)
-        ) from error
-    except TaskIdempotencyConflict as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(error)
-        ) from error
-    except httpx.HTTPStatusError as error:
-        if error.response.status_code == status.HTTP_404_NOT_FOUND:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="model not found"
-            ) from error
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="catalog service unavailable",
-        ) from error
-    except httpx.HTTPError as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="catalog service unavailable",
-        ) from error
-    except ValueError as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="catalog or tokenizer response was invalid",
+            status_code=503, detail="inference queue unavailable"
         ) from error
 
     chat_id = f"chatcmpl-{uuid4().hex}"
-    created = int(accepted.accepted_at.timestamp())
+    created = int(accepted_at.timestamp())
     if body.stream:
         return StreamingResponse(
-            stream_completion(
-                request,
-                service,
-                accepted.task_id,
-                tenant,
-                body.model,
-                chat_id,
-                created,
-            ),
+            stream_replies(reply_queue, chat_id, created, body.model, task_id),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
-
-    return await await_completion(
-        request, service, accepted.task_id, tenant, body.model, chat_id
+    try:
+        message = await reply_queue.get(
+            timeout=runtime.settings.inference_timeout_seconds, fail=True
+        )
+    except TimeoutError as error:
+        await reply_queue.delete()
+        raise HTTPException(status_code=504, detail="inference timed out") from error
+    async with message.process():
+        if message.correlation_id != str(task_id):
+            raise HTTPException(
+                status_code=502, detail="inference reply correlation mismatch"
+            )
+        result = InferenceReply.model_validate_json(message.body)
+    await reply_queue.delete()
+    if result.kind == "error":
+        raise failure(
+            result.code or "internal_error", result.message or "inference failed"
+        )
+    return ChatCompletionResponse(
+        id=chat_id,
+        created=int((result.completed_at or accepted_at).timestamp()),
+        model=body.model,
+        choices=[
+            ChatCompletionChoice(
+                message=ChatCompletionMessage(content=result.output or "")
+            )
+        ],
+        usage=ChatCompletionUsage(
+            prompt_tokens=result.input_tokens or 0,
+            completion_tokens=result.output_tokens or 0,
+            total_tokens=(result.input_tokens or 0) + (result.output_tokens or 0),
+        ),
     )
 
 
-async def await_completion(
-    request: Request,
-    service: InferenceService,
-    task_id: UUID,
-    tenant_id: UUID,
-    model: str,
-    chat_id: str,
-) -> ChatCompletionResponse:
-    runtime = request.app.state.runtime
-    pubsub = await runtime.stream_notifier.subscribe(task_id)
-    try:
-        while True:
-            status = await service.get(task_id, tenant_id)
-            if status.state == TaskState.SUCCEEDED:
-                return ChatCompletionResponse(
-                    id=chat_id,
-                    created=int(status.completed_at.timestamp()),
-                    model=model,
-                    choices=[
-                        ChatCompletionChoice(
-                            message=ChatCompletionMessage(content=status.output)
-                        )
-                    ],
-                    usage=ChatCompletionUsage(
-                        prompt_tokens=status.input_tokens,
-                        completion_tokens=status.output_tokens,
-                        total_tokens=status.input_tokens + status.output_tokens,
-                    ),
-                )
-            if status.state == TaskState.FAILED:
-                raise _task_failure(status.code, status.message)
-            await pubsub.get_message(
-                ignore_subscribe_messages=True,
-                timeout=runtime.settings.stream_heartbeat_seconds,
-            )
-    finally:
-        await pubsub.aclose()
-
-
-async def stream_completion(
-    request: Request,
-    service: InferenceService,
-    task_id: UUID,
-    tenant_id: UUID,
-    model: str,
+async def stream_replies(
+    queue: aio_pika.abc.AbstractQueue,
     chat_id: str,
     created: int,
+    model: str,
+    task_id: UUID,
 ) -> AsyncIterator[str]:
-    runtime = request.app.state.runtime
-    pubsub = await runtime.stream_notifier.subscribe(task_id)
-    sequence = -1
     try:
-        yield _sse(
-            _chunk(
-                chat_id,
-                created,
-                model,
-                {"role": "assistant"},
-                None,
-            )
-        )
-        while True:
-            events = await service.stream_events(
-                task_id, tenant_id, sequence, runtime.settings.max_page_size
-            )
-            for record in events:
-                sequence = record.sequence
-                if isinstance(record.event, StreamDelta):
-                    yield _sse(
-                        _chunk(
-                            chat_id,
-                            created,
-                            model,
-                            {"content": record.event.content},
-                            None,
+        yield sse(chunk(chat_id, created, model, {"role": "assistant"}, None))
+        async with queue.iterator() as iterator:
+            async for message in iterator:
+                async with message.process():
+                    if message.correlation_id != str(task_id):
+                        raise RuntimeError("inference reply correlation mismatch")
+                    result = InferenceReply.model_validate_json(message.body)
+                    if result.kind == "delta":
+                        yield sse(
+                            chunk(
+                                chat_id,
+                                created,
+                                model,
+                                {"content": result.content or ""},
+                                None,
+                            )
                         )
-                    )
-                elif isinstance(record.event, StreamCompleted):
-                    yield _sse(
-                        _chunk(
-                            chat_id,
-                            created,
-                            model,
-                            {},
-                            "stop",
+                    elif result.kind == "completed":
+                        input_tokens = result.input_tokens or 0
+                        output_tokens = result.output_tokens or 0
+                        usage = {
+                            "prompt_tokens": input_tokens,
+                            "completion_tokens": output_tokens,
+                            "total_tokens": input_tokens + output_tokens,
+                        }
+                        yield sse(chunk(chat_id, created, model, {}, "stop", usage))
+                        yield sse("[DONE]")
+                        return
+                    else:
+                        yield sse(
                             {
-                                "prompt_tokens": record.event.input_tokens,
-                                "completion_tokens": record.event.output_tokens,
-                                "total_tokens": (
-                                    record.event.input_tokens
-                                    + record.event.output_tokens
-                                ),
-                            },
-                        )
-                    )
-                    yield _sse("[DONE]")
-                    return
-                else:
-                    yield _sse(
-                        {
-                            "error": {
-                                "message": record.event.message,
-                                "type": "server_error",
-                                "param": None,
-                                "code": record.event.code,
+                                "error": {
+                                    "message": result.message,
+                                    "type": "server_error",
+                                    "param": None,
+                                    "code": result.code,
+                                }
                             }
-                        }
-                    )
-                    yield _sse("[DONE]")
-                    return
-
-            if len(events) == runtime.settings.max_page_size:
-                continue
-
-            status = await service.get(task_id, tenant_id)
-            if status.state == TaskState.FAILED:
-                yield _sse(
-                    {
-                        "error": {
-                            "message": status.message,
-                            "type": "server_error",
-                            "param": None,
-                            "code": status.code,
-                        }
-                    }
-                )
-                yield _sse("[DONE]")
-                return
-            message = await pubsub.get_message(
-                ignore_subscribe_messages=True,
-                timeout=runtime.settings.stream_heartbeat_seconds,
-            )
-            if message is None:
-                yield ": keep-alive\n\n"
+                        )
+                        yield sse("[DONE]")
+                        return
     finally:
-        await pubsub.aclose()
+        await queue.delete()
 
 
-def _chunk(
+def chunk(
     chat_id: str,
     created: int,
     model: str,
@@ -345,7 +238,7 @@ def _chunk(
     finish_reason: str | None,
     usage: dict[str, int] | None = None,
 ) -> dict[str, object]:
-    chunk: dict[str, object] = {
+    value: dict[str, object] = {
         "id": chat_id,
         "object": "chat.completion.chunk",
         "created": created,
@@ -353,21 +246,17 @@ def _chunk(
         "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
     }
     if usage is not None:
-        chunk["usage"] = usage
-    return chunk
+        value["usage"] = usage
+    return value
 
 
-def _sse(payload: object) -> str:
+def sse(payload: object) -> str:
     return f"data: {json.dumps(payload, separators=(',', ':'))}\n\n"
 
 
-def _task_failure(code: str, message: str) -> HTTPException:
+def failure(code: str, message: str) -> HTTPException:
     if code == "insufficient_balance":
-        return HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=message
-        )
+        return HTTPException(status_code=402, detail=message)
     if code == "daily_trial_limit_reached":
-        return HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message
-        )
-    return HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=message)
+        return HTTPException(status_code=429, detail=message)
+    return HTTPException(status_code=502, detail=message)
