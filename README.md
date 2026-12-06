@@ -60,7 +60,7 @@ flowchart LR
     Ingress --> Inference
 ```
 
-Serving proxies OpenAI-compatible requests to Inference, including streamed SSE responses. Inference sends each request through RabbitMQ and uses a temporary reply queue for the synchronous result or SSE deltas. The worker calls the model runtime and asks Billing to reserve, settle, or release usage. Billing stores usage metadata and token counts, not prompts or generated output. Inference does not persist tasks, prompts, or results, and does not need Redis. The web console uses the platform APIs for account and administrative workflows.
+Serving proxies OpenAI-compatible requests to Inference, including streamed SSE responses. Inference sends each request through RabbitMQ and uses a temporary reply queue for the synchronous result or SSE deltas. The worker calls the model runtime and asks Billing to reserve, settle, or release usage. Billing stores usage metadata and token counts, not prompts or generated output. Inference does not persist tasks, prompts, or results. The platform does not use Redis; RabbitMQ handles request/reply messaging and domain events. The web console uses the platform APIs for account and administrative workflows.
 
 ## Technology
 
@@ -80,7 +80,7 @@ The included local setup targets **Windows with Docker Desktop as the Docker eng
 
 - Windows, Docker Desktop with its Linux container engine, Docker CLI, and an NVIDIA GPU.
 - PowerShell 7 or later and `kubectl`. The launch script downloads the pinned `k3d` version into the ignored project-local `.tools/` directory when needed.
-- The local `.env` must set `PLATFORM_KUBERNETES_GPU_ENABLED=true`, a cluster name, its matching `k3d-<name>` context, and explicit K3s/CUDA/Container Toolkit versions.
+- The local `.env` contains credentials, database connection settings, HTTP listener hosts, and the shared debug flag. Machine-specific hostname/GPU settings and image/tool versions are tracked in the project infrastructure configuration.
 - Administrator access for the optional local hostname setup, which edits the Windows hosts file and configures a port proxy.
 
 ### Start the platform
@@ -91,7 +91,7 @@ From the repository root, create the local environment file:
 Copy-Item .env.example .env
 ```
 
-Edit `.env`: replace every `replace-with-...` value with a local secret, then review the hostname, ingress port, image mode, cluster name/context, `PLATFORM_K3D_VERSION`, and GPU node image/version settings. Keep this file local; it contains credentials.
+Edit `.env` and replace each `replace-with-...` value with a local secret. Set the hostname, ingress port, cluster name, and GPU-specific settings for this machine in `infrastructure/local/settings.psd1`. Keep `.env` local; it contains credentials.
 
 Build the images and start the Kubernetes workloads:
 
@@ -118,24 +118,25 @@ To use the configured hostname without typing a port, open an **elevated PowerSh
 ./scripts/local-hostname.ps1
 ```
 
-The script prints the local HTTP address after it updates the hosts file and forwards port 80 to the configured Kubernetes Ingress NodePort. If you skip this step, use the configured hostname with the ingress NodePort from `.env`.
+The script prints the local HTTP address after it updates the hosts file and forwards port 80 to the configured Kubernetes Ingress NodePort. If you skip this step, use the configured hostname with the ingress NodePort from `infrastructure/local/settings.psd1`.
 
-When all five service `*_DEBUG` settings are `true`, `scripts/kubernetes.ps1 Start` configures the local hostname and prints the portless debug UI URL. Windows shows an administrator prompt because the script updates the hosts file and forwards port 80 to the configured Ingress NodePort. `PLATFORM_LOCAL_HOSTNAME` and `PLATFORM_KUBERNETES_INGRESS_NODE_PORT` in `.env` control the address and target port.
+When `DEBUG=true`, `scripts/kubernetes.ps1 Start` configures the local hostname and prints the portless debug UI URL. Windows shows an administrator prompt because the script updates the hosts file and forwards port 80 to the configured Ingress NodePort. `LocalHostname` and `KubernetesIngressNodePort` in `infrastructure/local/settings.psd1` control the address and target port.
 
-Other useful actions are `Build` (build local images), `Start` (start existing images), `Stop`, `Restart`, `Publish` (push images when registry mode is configured), `Registry` (port-forward MLflow), and `Database` (port-forward PostgreSQL). Run `./scripts/kubernetes.ps1 Status` to inspect the cluster at any time.
+Other useful actions are `Build` (build local images), `Start` (start existing images), `Stop`, `Restart`, `Publish -ImageRegistry <registry>` (push images to an explicitly selected registry), `Registry` (port-forward MLflow), and `Database` (port-forward PostgreSQL). Run `./scripts/kubernetes.ps1 Status` to inspect the cluster at any time.
 
 The first startup also initializes service database schemas and applies the platform workloads. A ready web console does not imply that a model is ready: inference requires a deployment configured by an administrator and a working model runtime.
 
 ## Configuration
 
-`.env.example` is the configuration reference for secrets, database connection strings, HTTP host/port/debug/CORS overrides, and local deployment settings. Fixed internal service addresses, along with ordinary application limits and timeouts, live in each service's `Settings`. Infrastructure image versions, Ingress hostname/NodePort, storage sizes, and k3d/GPU node settings remain external because the launcher and Kubernetes manifests consume them. The launcher rejects a missing or disabled GPU setting, a context that differs from `k3d-<cluster-name>`, and a cluster that does not publish the configured GPU resource and `nvidia` RuntimeClass.
+`.env.example` is the configuration reference for PostgreSQL container initialization, the shared `DATABASE_URL`, `INTERNAL_AUTH_SECRET`, and `DEBUG` setting, service-specific HTTP hosts and credentials, and external infrastructure credentials. `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` initialize the PostgreSQL container; all application services use the shared `DATABASE_URL`. Listener ports and fixed internal service addresses are defined by the platform. Infrastructure versions, local hostname, Ingress NodePort, storage sizes, and GPU node settings live in `infrastructure/local/settings.psd1`. The launcher verifies that the cluster publishes a physical GPU resource and the `nvidia` RuntimeClass.
 
-The default image mode is `local`: the script builds application images and imports them into the named k3d cluster with `k3d image import`. Registry mode requires a configured registry and image names; use `Publish` to build and push images, then `Up` or `Start` to deploy them.
+By default, the script builds application images and imports them into the named k3d cluster with `k3d image import`. To publish images, pass `-ImageRegistry <registry>` to `Publish`; then pass the same registry to `Up` or `Start` to deploy them.
 
 ## Known limits
 
 - The project does not claim production readiness, high availability, or service-level guarantees.
 - Model inference depends on GPU passthrough to the k3d node, the NVIDIA device plugin/runtime, available VRAM, and an administrator-configured ready deployment. There is no launcher fallback to CPU or another engine.
+- The NVIDIA device plugin advertises physical GPUs without time-slicing. Each model replica requests the configured GPU count; replicas beyond available GPUs remain Pending until a GPU is available.
 - GPU remains unverified until a real Kubernetes GPU Pod executes CUDA work and a model deployment completes inference in k3d. Docker Desktop `docker run --gpus all` alone does not establish this.
 - The Docker Desktop Kubernetes cluster is not the target and is not deleted or modified by the k3d lifecycle script.
 - The local hostname helper changes Windows networking configuration and requires an elevated shell.
