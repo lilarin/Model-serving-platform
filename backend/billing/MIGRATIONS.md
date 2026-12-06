@@ -1,6 +1,6 @@
 # Billing database migrations
 
-From `backend/billing`, set `PLATFORM_BILLING_DATABASE_URL` to the PostgreSQL
+From `backend/billing`, set `DATABASE_URL` to the PostgreSQL
 database and apply the initial migration to an empty billing schema.
 
 ```sh
