@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createTrialTask, getUsageRequest } from "./api";
+import { createTrialTask } from "./api";
 import { Spinner } from "../../shared/components/Spinner";
 import { PanelTitle } from "../../shared/components/PagePrimitives";
 
@@ -27,16 +27,8 @@ export function TrialPlayground({ apiKey, deploymentId, deploymentName, maxInput
     setError("");
     setResult("");
     try {
-      const task = await createTrialTask(apiKey, deploymentId, prompt, Number(outputLimit), Number(temperature));
-      for (;;) {
-        await new Promise((resolve) => window.setTimeout(resolve, 900));
-        const detail = await getUsageRequest(apiKey, task.task_id);
-        if (detail.status.state === "succeeded") {
-          setResult(detail.output ?? "");
-          break;
-        }
-        if (detail.status.state === "failed") throw new Error(detail.status.message);
-      }
+      const response = await createTrialTask(apiKey, deploymentId, prompt, Number(outputLimit), Number(temperature));
+      setResult(response.output);
     } catch (reason) {
       setError(String(reason));
     } finally {
