@@ -4,7 +4,6 @@ from contextlib import asynccontextmanager
 from common.middlewares.error_handlers import install_error_handlers
 from common.middlewares.metrics import install_metrics
 from fastapi import FastAPI, Response, status
-from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.routers.v1.router import router
@@ -23,7 +22,7 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
 app = FastAPI(
     title="Platform Billing",
     version="1.0.0",
-    debug=False,
+    debug=settings.debug,
     docs_url="/docs" if settings.debug else None,
     redoc_url="/redoc" if settings.debug else None,
     openapi_url="/openapi.json" if settings.debug else None,
@@ -38,12 +37,3 @@ app.include_router(router, prefix="/api")
 @app.get("/", tags=["Health"])
 async def root() -> Response:
     return Response(status_code=status.HTTP_200_OK)
-
-
-app = CORSMiddleware(
-    app=app,
-    allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
