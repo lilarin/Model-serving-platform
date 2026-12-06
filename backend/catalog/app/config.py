@@ -16,51 +16,40 @@ class Settings(BaseSettings):
         populate_by_name=True,
     )
 
-    database_url: str = Field(alias="PLATFORM_CATALOG_DATABASE_URL")
-    database_publish_port: int = Field(
-        default=5432,
-        alias="PLATFORM_CATALOG_PUBLISH_DATABASE_PORT",
-        gt=0,
-        le=65535,
-    )
-    internal_secret: SecretStr = Field(alias="PLATFORM_CATALOG_INTERNAL_SECRET")
-    host: str = Field(default="0.0.0.0", alias="PLATFORM_CATALOG_HOST")
-    port: int = Field(default=8000, alias="PLATFORM_CATALOG_PORT", gt=0, le=65535)
-    debug: bool = Field(default=False, alias="PLATFORM_CATALOG_DEBUG")
+    database_url: str = Field(alias="DATABASE_URL")
+    database_publish_port: int = 5432
+    internal_secret: SecretStr = Field(alias="INTERNAL_AUTH_SECRET")
+    host: str = Field(default="0.0.0.0", alias="CATALOG_HOST")
+    port: int = Field(default=8000, gt=0, le=65535)
+    debug: bool = Field(default=True, alias="DEBUG")
     max_page_size: int = Field(default=100, gt=0)
-    cors_origins: list[str] = Field(
-        default_factory=list, alias="PLATFORM_CATALOG_CORS_ORIGINS"
-    )
     identity_service_url: str = "http://identity:8000"
-    mlflow_tracking_uri: str = Field(alias="PLATFORM_CATALOG_MLFLOW_TRACKING_URI")
-    mlflow_admin_username: str = Field(alias="PLATFORM_MLFLOW_ADMIN_USERNAME")
-    mlflow_admin_password: SecretStr = Field(alias="PLATFORM_MLFLOW_ADMIN_PASSWORD")
-    mlflow_runtime_username: str = Field(alias="PLATFORM_MLFLOW_RUNTIME_USERNAME")
-    mlflow_runtime_password: SecretStr = Field(alias="PLATFORM_MLFLOW_RUNTIME_PASSWORD")
-    mlflow_image: str = Field(alias="PLATFORM_MLFLOW_IMAGE")
+    mlflow_tracking_uri: str = Field(alias="CATALOG_MLFLOW_TRACKING_URI")
+    mlflow_admin_username: str = Field(alias="MLFLOW_ADMIN_USERNAME")
+    mlflow_admin_password: SecretStr = Field(alias="MLFLOW_ADMIN_PASSWORD")
+    mlflow_runtime_username: str = Field(alias="MLFLOW_RUNTIME_USERNAME")
+    mlflow_runtime_password: SecretStr = Field(alias="MLFLOW_RUNTIME_PASSWORD")
+    mlflow_image: str = Field(alias="MLFLOW_IMAGE")
     mlflow_runtime_secret_name: str = Field(
-        default="mlflow-runtime-credentials",
-        alias="PLATFORM_CATALOG_MLFLOW_RUNTIME_SECRET_NAME",
+        alias="CATALOG_MLFLOW_RUNTIME_SECRET_NAME",
     )
     mlflow_publish_tracking_uri: str = Field(
-        alias="PLATFORM_CATALOG_MLFLOW_PUBLISH_TRACKING_URI"
+        alias="CATALOG_MLFLOW_PUBLISH_TRACKING_URI"
     )
     kubernetes_runtime_namespace: str = Field(
-        alias="PLATFORM_CATALOG_KUBERNETES_RUNTIME_NAMESPACE", min_length=1
+        alias="CATALOG_KUBERNETES_RUNTIME_NAMESPACE", min_length=1
     )
     kubernetes_cluster_domain: str = "cluster.local"
     model_runtime_port: int = Field(default=8000, gt=0, le=65535)
     gpu_memory_refresh_seconds: float = Field(default=5, gt=0)
     kubernetes_gpu_resource_name: str = Field(
-        default="nvidia.com/gpu",
-        alias="PLATFORM_CATALOG_KUBERNETES_GPU_RESOURCE_NAME",
+        alias="CATALOG_KUBERNETES_GPU_RESOURCE_NAME"
     )
     kubernetes_gpu_count: int = Field(default=1, gt=0)
     kubernetes_gpu_runtime_class: str = Field(
-        default="nvidia",
-        alias="PLATFORM_CATALOG_KUBERNETES_GPU_RUNTIME_CLASS",
+        alias="CATALOG_KUBERNETES_GPU_RUNTIME_CLASS",
     )
-    vllm_image: str = Field(alias="PLATFORM_CATALOG_VLLM_IMAGE", min_length=1)
+    vllm_image: str = Field(alias="CATALOG_VLLM_IMAGE", min_length=1)
     model_start_timeout_seconds: float = Field(default=300, gt=0)
     poll_interval_seconds: float = Field(default=5, gt=0)
     vllm_max_model_len: int = Field(default=2048, gt=0)
@@ -79,7 +68,7 @@ class Settings(BaseSettings):
     model_runtime_termination_grace_seconds: int = Field(default=60, gt=0)
     kubernetes_gpu_driver_library_path: str = Field(
         default="",
-        alias="PLATFORM_CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH",
+        alias="CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH",
     )
     model_runtime_replicas: int = Field(default=1, gt=0)
     model_runtime_max_surge: int = Field(default=1, gt=0)
