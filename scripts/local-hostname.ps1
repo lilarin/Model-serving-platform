@@ -6,35 +6,16 @@ param(
 $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$environmentFile = Join-Path $projectRoot ".env"
-if (-not (Test-Path -LiteralPath $environmentFile)) {
-    throw "Missing root .env file. Copy .env.example and define the local ingress settings first."
-}
-$settings = @{}
-foreach ($line in Get-Content -LiteralPath $environmentFile) {
-    if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
-        $value = $Matches[2].Trim()
-        if ($value.Length -ge 2 -and $value[0] -eq $value[-1] -and $value[0] -in @("'", '"')) {
-            $value = $value.Substring(1, $value.Length - 2)
-        }
-        $settings[$Matches[1]] = $value
-    }
-}
-if (-not $settings.ContainsKey("PLATFORM_LOCAL_HOSTNAME")) {
-    throw "Set PLATFORM_LOCAL_HOSTNAME in the project .env first."
-}
-$hostname = [string]$settings["PLATFORM_LOCAL_HOSTNAME"]
+$installSettings = Import-PowerShellDataFile (Join-Path $projectRoot "infrastructure/local/settings.psd1")
+$hostname = [string]$installSettings.LocalHostname
 if ([System.Uri]::CheckHostName($hostname) -ne [System.UriHostNameType]::Dns) {
-    throw "PLATFORM_LOCAL_HOSTNAME must be a DNS hostname."
+    throw "LocalHostname in infrastructure/local/settings.psd1 must be a DNS hostname."
 }
-if (-not $settings.ContainsKey("PLATFORM_KUBERNETES_INGRESS_NODE_PORT")) {
-    throw "Set PLATFORM_KUBERNETES_INGRESS_NODE_PORT in the project .env first."
+$port = [int]$installSettings.KubernetesIngressNodePort
+if ($port -lt 30000 -or $port -gt 32767) {
+    throw "KubernetesIngressNodePort in infrastructure/local/settings.psd1 must be a Kubernetes NodePort (30000-32767)."
 }
-$ingressPort = [string]$settings["PLATFORM_KUBERNETES_INGRESS_NODE_PORT"]
-$port = 0
-if (-not [int]::TryParse($ingressPort, [ref]$port) -or $port -lt 30000 -or $port -gt 32767) {
-    throw "PLATFORM_KUBERNETES_INGRESS_NODE_PORT must be a Kubernetes NodePort (30000-32767)."
-}
+$ingressPort = [string]$port
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
