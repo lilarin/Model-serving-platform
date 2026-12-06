@@ -7,6 +7,7 @@ OpenAI-compatible API.
 
 - [What you can do](#what-you-can-do)
 - [A typical workflow](#a-typical-workflow)
+- [Architecture](#architecture)
 - [Use the API](#use-the-api)
 - [Run locally](#run-locally)
 - [Technology](#technology)
@@ -33,8 +34,119 @@ OpenAI-compatible API.
    try an available model in the workspace.
 4. **Usage is visible.** The workspace shows requests, token counts, costs, and billing activity.
 
-New self-registered accounts receive the `CLIENT` role. Administrative actions require an `ADMIN` account. The
-repository does not currently document a command for bootstrapping the first administrator account.
+New accounts receive the `CLIENT` role. Administrative features require an existing `ADMIN` account; signing up does not create one.
+
+## Architecture
+
+- [Identity](backend/identity/) owns accounts, workspace identity, roles, and API-key issuance and validation.
+- [Catalog](backend/catalog/) owns registered model versions, deployments, runtime settings, and deployment
+  availability.
+- [Billing](backend/billing/) owns token rates, workspace wallets, reservations, usage records, and settlement.
+- [Inference](backend/inference/) validates and coordinates model requests, resolves the workspace deployment, and
+  communicates with model workers.
+- [Serving](backend/serving/) exposes the OpenAI-compatible endpoints and forwards completion responses, including
+  streaming responses.
+
+```mermaid
+flowchart LR
+    UI[Web UI]
+    SDK[Client SDK]
+    Ingress[Traefik Ingress]
+    Web[Frontend]
+    Identity[Identity]
+    Catalog[Catalog]
+    Billing[Billing]
+    Serving[Serving API]
+    Inference[Inference API and worker]
+    Rabbit[(RabbitMQ)]
+    Postgres[(PostgreSQL)]
+    Runtime[Model runtime]
+    MLflow[MLflow registry]
+
+    UI -->|HTTP| Ingress
+    SDK -->|OpenAI-compatible /v1/models and /v1/chat/completions| Ingress
+    Ingress -->|/| Web
+    Ingress -->|/v1/*| Serving
+    Ingress -->|/api/v1/auth/* and /api/v1/api-keys| Identity
+    Ingress -->|/api/v1/deployments* and /api/v1/admin/model-runtimes*| Catalog
+    Ingress -->|/api/v1/billing/*, /api/v1/pricing, /api/v1/admin/rates, /api/v1/admin/tenant-wallets, /api/v1/admin/tenants/*| Billing
+    Ingress -->|/api/v1/tasks/try and /api/v1/docs| Inference
+    Serving -->|/api/v1/models and /api/v1/chat/completions| Inference
+    Inference -->|credential resolution| Identity
+    Inference -->|deployment lookup and tokenization| Catalog
+    Inference <-->|persistent request and temporary reply| Rabbit
+    Inference -->|reserve, settle, release| Billing
+    Inference -->|generation| Runtime
+    Catalog -->|deployment lifecycle| Runtime
+    Catalog --> MLflow
+    Catalog -->|admin identity checks| Identity
+    Billing -->|tenant lookup| Identity
+    Billing -->|deployment rates and directory| Catalog
+    Identity --> Postgres
+    Catalog --> Postgres
+    Billing --> Postgres
+```
+
+### A paid inference request
+
+```mermaid
+sequenceDiagram
+    participant Client as SDK / client
+    participant T as Traefik
+    participant S as Serving
+    participant I as Inference
+    participant ID as Identity
+    participant C as Catalog
+    participant Q as RabbitMQ
+    participant W as Inference worker
+    participant B as Billing
+    participant M as Model runtime
+
+    Client->>T: POST /v1/chat/completions (Bearer API key)
+    T->>S: Route /v1/*
+    S->>I: POST /api/v1/chat/completions
+    I->>ID: Resolve API key
+    ID-->>I: Tenant identity
+    I->>C: Resolve deployment, limits, and input tokens
+    C-->>I: Ready deployment snapshot
+    I->>Q: Publish persistent request with reply_to and correlation_id
+    Q->>W: Deliver request
+    W->>B: Reserve maximum estimated charge
+    alt Reservation rejected
+        B-->>W: Reject (no generation)
+        W-->>Q: Error reply
+        Q-->>I: Correlated error
+        I-->>S: API error
+        S-->>Client: API error
+    else Reservation accepted
+        B-->>W: Reservation confirmed
+        W->>M: Generate completion
+        opt stream=true
+            M-->>W: Token deltas
+            W-->>Q: Temporary reply queue: deltas
+            Q-->>I: Stream deltas
+            I-->>S: SSE chunks
+            S-->>Client: SSE chunks (before settlement)
+        end
+        alt Generation succeeds
+            M-->>W: Completion and actual token usage
+            W->>B: Settle actual usage and release unused reservation
+            B-->>W: Settlement confirmed
+            W-->>Q: Completed reply
+            Q-->>I: Correlated completion
+            I-->>S: Completion response
+            S-->>Client: Completion response
+        else Generation fails
+            M-->>W: Generation error
+            W->>B: Release reservation
+            B-->>W: Reservation released
+            W-->>Q: Error reply
+            Q-->>I: Correlated error
+            I-->>S: API error
+            S-->>Client: API error
+        end
+    end
+```
 
 ## Use the API
 
