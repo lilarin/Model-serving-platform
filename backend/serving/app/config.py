@@ -12,10 +12,10 @@ class Settings(BaseSettings):
         populate_by_name=True,
     )
 
-    identity_url: str = Field(alias="PLATFORM_SERVING_IDENTITY_URL")
-    catalog_url: str = Field(alias="PLATFORM_SERVING_CATALOG_URL")
-    billing_url: str = Field(alias="PLATFORM_SERVING_BILLING_URL")
-    inference_url: str = Field(alias="PLATFORM_SERVING_INFERENCE_URL")
+    identity_url: str = "http://identity:8000"
+    catalog_url: str = "http://catalog:8000"
+    billing_url: str = "http://billing:8000"
+    inference_url: str = "http://inference:8000"
     identity_internal_secret: SecretStr = Field(
         alias="PLATFORM_IDENTITY_INTERNAL_SECRET"
     )
