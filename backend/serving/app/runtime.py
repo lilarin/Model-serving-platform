@@ -27,10 +27,10 @@ async def open_runtime(settings: Settings) -> AsyncGenerator[Runtime, None]:
     async with AsyncExitStack() as stack:
         clients: dict[str, httpx.AsyncClient] = {}
         for service, base_url, secret in (
-            ("identity", settings.identity_url, settings.identity_internal_secret),
-            ("catalog", settings.catalog_url, settings.catalog_internal_secret),
-            ("billing", settings.billing_url, settings.billing_internal_secret),
-            ("inference", settings.inference_url, settings.inference_internal_secret),
+            ("identity", settings.identity_url, settings.internal_auth_secret),
+            ("catalog", settings.catalog_url, settings.internal_auth_secret),
+            ("billing", settings.billing_url, settings.internal_auth_secret),
+            ("inference", settings.inference_url, settings.internal_auth_secret),
         ):
             clients[service] = await stack.enter_async_context(
                 httpx.AsyncClient(
