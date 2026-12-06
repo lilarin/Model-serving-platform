@@ -61,39 +61,3 @@ spec:
               path: /
               port: http
             periodSeconds: 10
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: catalog-model-runtime-reconciler
-spec:
-  replicas: 1
-  strategy:
-    type: Recreate
-  selector:
-    matchLabels:
-      app: catalog-model-runtime-reconciler
-  template:
-    metadata:
-      labels:
-        app: catalog-model-runtime-reconciler
-      annotations:
-        checksum/config: __PLATFORM_CATALOG_CONFIG_CHECKSUM__
-        checksum/secret: __PLATFORM_CATALOG_SECRET_CHECKSUM__
-    spec:
-      serviceAccountName: catalog
-      containers:
-        - name: catalog-model-runtime-reconciler
-          image: __PLATFORM_CATALOG_IMAGE__
-          imagePullPolicy: IfNotPresent
-          command: ["python", "-m", "entrypoints.model_runtime_reconciler"]
-          resources:
-            requests:
-              cpu: 100m
-            limits:
-              cpu: 200m
-          envFrom:
-            - configMapRef:
-                name: catalog-config
-            - secretRef:
-                name: catalog-secrets

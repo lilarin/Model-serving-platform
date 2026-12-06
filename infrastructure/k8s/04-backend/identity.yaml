@@ -54,36 +54,3 @@ spec:
               path: /
               port: http
             periodSeconds: 10
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: identity-publisher
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: identity-publisher
-  template:
-    metadata:
-      labels:
-        app: identity-publisher
-      annotations:
-        checksum/config: __PLATFORM_IDENTITY_CONFIG_CHECKSUM__
-        checksum/secret: __PLATFORM_IDENTITY_SECRET_CHECKSUM__
-    spec:
-      containers:
-        - name: publisher
-          image: __PLATFORM_IDENTITY_IMAGE__
-          imagePullPolicy: IfNotPresent
-          command: ["python", "-m", "entrypoints.publisher"]
-          resources:
-            requests:
-              cpu: 100m
-            limits:
-              cpu: 200m
-          envFrom:
-            - configMapRef:
-                name: identity-config
-            - secretRef:
-                name: identity-secrets
