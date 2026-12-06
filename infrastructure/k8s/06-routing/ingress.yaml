@@ -98,6 +98,13 @@ spec:
                 name: catalog
                 port:
                   name: http
+          - path: /api/v1/tasks/try
+            pathType: Exact
+            backend:
+              service:
+                name: inference
+                port:
+                  name: http
           - path: /api/v1/usage
             pathType: Prefix
             backend:
@@ -105,21 +112,7 @@ spec:
                 name: inference
                 port:
                   name: http
-          - path: /api/v1/audit
-            pathType: Exact
-            backend:
-              service:
-                name: inference
-                port:
-                  name: http
           - path: /api/v1/docs
-            pathType: Prefix
-            backend:
-              service:
-                name: inference
-                port:
-                  name: http
-          - path: /api/v1/tasks
             pathType: Prefix
             backend:
               service:
