@@ -2,8 +2,6 @@
 
 A self-hosted platform for running language models and making them available to applications through an OpenAI-compatible API.
 
-> **Project status:** This repository is a working demonstration, not a production-ready hosted service. Model availability and inference depend on the local Kubernetes and GPU setup.
-
 ## Contents
 
 - [What you can do](#what-you-can-do)
