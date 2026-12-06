@@ -7,7 +7,7 @@ spec:
     app: serving
   ports:
     - name: http
-      port: __PLATFORM_SERVING_PORT__
+      port: __PLATFORM_SERVICE_PORT__
       targetPort: http
 ---
 apiVersion: apps/v1
@@ -41,7 +41,7 @@ spec:
               memory: 512Mi
           ports:
             - name: http
-              containerPort: __PLATFORM_SERVING_PORT__
+              containerPort: __PLATFORM_SERVICE_PORT__
           envFrom:
             - configMapRef:
                 name: serving-config
