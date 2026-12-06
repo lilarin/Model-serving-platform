@@ -8,33 +8,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$environmentFile = Join-Path $projectRoot ".env"
+$installSettings = Import-PowerShellDataFile (Join-Path $projectRoot "infrastructure/local/settings.psd1")
 $nodeImageDirectory = Join-Path $projectRoot "infrastructure/k3d"
 $toolsDirectory = Join-Path $projectRoot ".tools"
 $env:PATH = "$toolsDirectory;$env:PATH"
-$settings = @{}
-
-if (-not (Test-Path -LiteralPath $environmentFile)) {
-    throw "Missing root .env file. Copy .env.example and define the k3d settings first."
-}
-
-foreach ($line in Get-Content -LiteralPath $environmentFile) {
-    if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
-        $value = $Matches[2].Trim()
-        if ($value.Length -ge 2 -and $value[0] -eq $value[-1] -and $value[0] -in @("'", '"')) {
-            $value = $value.Substring(1, $value.Length - 2)
-        }
-        $settings[$Matches[1]] = $value
-    }
-}
-
-function Get-RequiredSetting([string]$Name) {
-    if (-not $settings.ContainsKey($Name) -or [string]::IsNullOrWhiteSpace([string]$settings[$Name])) {
-        throw "Set $Name in the project .env first."
-    }
-    return [string]$settings[$Name]
-}
-
 function Invoke-CommandChecked([string]$Command, [string[]]$Arguments) {
     & $Command @Arguments
     if ($LASTEXITCODE -ne 0) {
@@ -43,9 +20,9 @@ function Invoke-CommandChecked([string]$Command, [string[]]$Arguments) {
 }
 
 function Ensure-K3d {
-    $version = Get-RequiredSetting "PLATFORM_K3D_VERSION"
+    $version = $installSettings.K3dVersion
     if ($version -notmatch '^\d+\.\d+\.\d+$') {
-        throw "PLATFORM_K3D_VERSION must be a pinned semantic version."
+        throw "The configured k3d version must be a pinned semantic version."
     }
 
     $executable = Join-Path $toolsDirectory "k3d.exe"
@@ -99,7 +76,7 @@ function Assert-DockerEngine {
 }
 
 function Assert-ClusterImage([string]$Name) {
-    $image = Get-RequiredSetting "PLATFORM_KUBERNETES_GPU_NODE_IMAGE"
+    $image = $installSettings.GpuNodeImage
     $expectedImageId = & docker image inspect --format '{{.Id}}' $image
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($expectedImageId | Out-String).Trim())) {
         throw "Configured GPU node image '$image' is unavailable locally. Run scripts/cluster.ps1 Up to build it."
@@ -124,24 +101,20 @@ function Get-Cluster([string]$Name) {
 function Build-NodeImage {
     $buildArguments = @(
         "build", "--file", (Join-Path $nodeImageDirectory "Dockerfile"),
-        "--build-arg", "K3S_TAG=$(Get-RequiredSetting 'PLATFORM_KUBERNETES_GPU_NODE_K3S_TAG')",
-        "--build-arg", "CUDA_IMAGE=$(Get-RequiredSetting 'PLATFORM_KUBERNETES_GPU_NODE_CUDA_IMAGE')",
-        "--build-arg", "NVIDIA_CONTAINER_TOOLKIT_VERSION=$(Get-RequiredSetting 'PLATFORM_KUBERNETES_GPU_NODE_NVIDIA_CONTAINER_TOOLKIT_VERSION')",
-        "--tag", (Get-RequiredSetting "PLATFORM_KUBERNETES_GPU_NODE_IMAGE"),
+        "--build-arg", "K3S_TAG=$($installSettings.K3sTag)",
+        "--build-arg", "CUDA_IMAGE=$($installSettings.CudaImage)",
+        "--build-arg", "NVIDIA_CONTAINER_TOOLKIT_VERSION=$($installSettings.NvidiaContainerToolkitVersion)",
+        "--tag", $installSettings.GpuNodeImage,
         $nodeImageDirectory
     )
     Invoke-CommandChecked "docker" $buildArguments
 }
 
-$clusterName = Get-RequiredSetting "PLATFORM_KUBERNETES_CLUSTER_NAME"
+$clusterName = $installSettings.ClusterName
 if ($clusterName -notmatch '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$' -or $clusterName.Length -gt 63) {
-    throw "PLATFORM_KUBERNETES_CLUSTER_NAME must be a lowercase Kubernetes-compatible name."
+    throw "ClusterName in infrastructure/local/settings.psd1 must be a lowercase Kubernetes-compatible name."
 }
 $expectedContext = "k3d-$clusterName"
-if ((Get-RequiredSetting "PLATFORM_KUBERNETES_CONTEXT") -cne $expectedContext) {
-    throw "PLATFORM_KUBERNETES_CONTEXT must be '$expectedContext' for the configured k3d cluster."
-}
-
 Ensure-K3d
 
 switch ($Action) {
@@ -149,14 +122,14 @@ switch ($Action) {
         Assert-Commands @("k3d", "docker", "kubectl")
         Assert-DockerEngine
         if (-not (Get-Cluster $clusterName)) {
-            $ingressPort = Get-RequiredSetting "PLATFORM_KUBERNETES_INGRESS_NODE_PORT"
-            if ($ingressPort -notmatch '^\d+$' -or [int]$ingressPort -lt 30000 -or [int]$ingressPort -gt 32767) {
-                throw "PLATFORM_KUBERNETES_INGRESS_NODE_PORT must be a Kubernetes NodePort (30000-32767)."
+            $ingressPort = [int]$installSettings.KubernetesIngressNodePort
+            if ($ingressPort -lt 30000 -or $ingressPort -gt 32767) {
+                throw "KubernetesIngressNodePort in infrastructure/local/settings.psd1 must be a Kubernetes NodePort (30000-32767)."
             }
             Build-NodeImage
             Invoke-CommandChecked "k3d" @(
                 "cluster", "create", $clusterName,
-                "--image", (Get-RequiredSetting "PLATFORM_KUBERNETES_GPU_NODE_IMAGE"),
+                "--image", $installSettings.GpuNodeImage,
                 "--gpus", "all",
                 "--port", "${ingressPort}:${ingressPort}@server:0",
                 "--kubeconfig-update-default=false"
