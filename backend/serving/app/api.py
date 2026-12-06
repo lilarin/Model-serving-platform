@@ -25,7 +25,7 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
 app = FastAPI(
     title="Platform Serving",
     version="1.0.0",
-    debug=False,
+    debug=settings.debug,
     lifespan=lifespan,
     docs_url="/docs" if settings.debug else None,
     redoc_url="/redoc" if settings.debug else None,

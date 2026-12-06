@@ -16,17 +16,10 @@ class Settings(BaseSettings):
     catalog_url: str = "http://catalog:8000"
     billing_url: str = "http://billing:8000"
     inference_url: str = "http://inference:8000"
-    identity_internal_secret: SecretStr = Field(
-        alias="PLATFORM_IDENTITY_INTERNAL_SECRET"
-    )
-    catalog_internal_secret: SecretStr = Field(alias="PLATFORM_CATALOG_INTERNAL_SECRET")
-    billing_internal_secret: SecretStr = Field(alias="PLATFORM_BILLING_INTERNAL_SECRET")
-    inference_internal_secret: SecretStr = Field(
-        alias="PLATFORM_INFERENCE_INTERNAL_AUTH_SECRET"
-    )
-    host: str = Field(default="0.0.0.0", alias="PLATFORM_SERVING_HOST")
-    port: int = Field(default=8000, alias="PLATFORM_SERVING_PORT", gt=0, le=65535)
-    debug: bool = Field(default=False, alias="PLATFORM_SERVING_DEBUG")
+    internal_auth_secret: SecretStr = Field(alias="INTERNAL_AUTH_SECRET")
+    host: str = Field(default="0.0.0.0", alias="SERVING_HOST")
+    port: int = Field(default=8000, gt=0, le=65535)
+    debug: bool = Field(default=True, alias="DEBUG")
     request_timeout_seconds: float = Field(default=30, gt=0)
 
 
