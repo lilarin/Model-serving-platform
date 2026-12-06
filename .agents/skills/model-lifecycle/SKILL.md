@@ -9,6 +9,12 @@ Use the Catalog lifecycle CLI for every local model install, listing, or removal
 
 Run commands from the repository root after configuring `.env` and starting the platform dependencies:
 
+`.env.example` documents shared application credentials, database connection,
+and `DEBUG`. Local cluster, image, and GPU settings are in
+`infrastructure/local/settings.psd1`; the launcher reads that file, but the
+model lifecycle CLI does not. When running the CLI directly, its required
+Catalog runtime settings must also be available in the process environment.
+
 ```powershell
 uv run --directory backend/catalog python -m entrypoints.models install --hf-repo <owner/repository> --tenant-id <tenant-uuid> --deployment-name <name>
 uv run --directory backend/catalog python -m entrypoints.models list
