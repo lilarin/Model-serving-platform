@@ -1,89 +1,77 @@
 # Model Serving Platform
 
-A platform for operating language-model deployments and serving them to client applications through an OpenAI-compatible API. It brings model access, API keys, usage records, billing, and administrative controls into one web product.
+A self-hosted platform for running language models and making them available to applications through an OpenAI-compatible API.
 
-> This repository demonstrates a working platform concept, not a production-ready hosted service. Available models and inference depend on the local Kubernetes and GPU environment.
+> **Project status:** This repository is a working demonstration, not a production-ready hosted service. Model availability and inference depend on the local Kubernetes and GPU setup.
 
 ## Contents
 
-- [What it does](#what-it-does)
-- [How a request flows](#how-a-request-flows)
-- [Technology](#technology)
+- [What you can do](#what-you-can-do)
+- [A typical workflow](#a-typical-workflow)
+- [Use the API](#use-the-api)
 - [Run locally](#run-locally)
-- [Configuration](#configuration)
-- [Known limits](#known-limits)
+- [Technology](#technology)
+- [Data and current limits](#data-and-current-limits)
 
-## What it does
+---
 
-### For workspace users
+## What you can do
 
-- Browse deployments available to the workspace and send trial requests.
-- Create, inspect, and revoke application API keys.
-- Call available models with an OpenAI-compatible client, including streaming chat completions where the selected deployment supports streaming.
-- Review request history, token usage, costs, account balance, and billing activity.
+- Run model deployments and control whether they are available to users.
+- Set deployment resources and input/output token prices.
+- Create API keys for applications and call models with an OpenAI-compatible client.
+- Stream chat completions when the selected deployment supports streaming.
+- Review usage, request history, costs, and account balance in the workspace.
+- Manage model availability, pricing, and workspace balances from the administrative interface.
 
-### For administrators
+## A typical workflow
 
-- Configure model runtime settings and control which deployments are ready for use.
-- Publish input and output token prices.
-- Review workspace accounts and manage their balances.
+1. **An administrator prepares a model.** The administrator configures its runtime resources and token prices, then enables the deployment when its runtime is ready.
+2. **A workspace user gets access.** The user signs in, creates an API key, and chooses a model from the deployments available to the workspace.
+3. **An application sends requests.** It uses the API key with the OpenAI-compatible `/v1` endpoints. The user can also try an available model in the workspace.
+4. **Usage is visible.** The workspace shows requests, token counts, costs, and billing activity.
 
-The web application includes the landing page, documentation, pricing, sign-in, and workspace views for deployments, API keys, usage, billing, and model runtimes.
+New self-registered accounts receive the `CLIENT` role. Administrative actions require an `ADMIN` account. The repository does not currently document a command for bootstrapping the first administrator account.
 
-## How a request flows
+## Use the API
 
-```mermaid
-flowchart LR
-    Client[Client application] -->|OpenAI-compatible /v1 API| Serving[Serving]
-    Browser[Web console] -->|Platform API| Identity[Identity]
-    Browser --> Billing[Billing]
-    Browser --> Catalog[Catalog]
-    Browser --> Inference[Inference]
-    Serving --> Identity
-    Serving --> Catalog
-    Serving --> Billing
-    Serving -->|OpenAI-compatible request and SSE response| Inference
-    Inference -->|request| RabbitMQ[(RabbitMQ)]
-    Identity -->|publish service events| RabbitMQ
-    RabbitMQ -->|request| Worker[Inference worker]
-    Worker -->|reply and SSE deltas| RabbitMQ
-    RabbitMQ -->|temporary reply queue| Inference
-    Worker -->|reserve / settle / release| Billing
-    Worker -->|model generation| Runtime[Model runtime]
-    Catalog -->|deployment lifecycle| Runtime
-    Catalog --> Registry[MLflow]
-    Ingress[Traefik Ingress] --> Browser
-    Ingress --> Serving
-    Ingress --> Identity
-    Ingress --> Billing
-    Ingress --> Catalog
-    Ingress --> Inference
+The API key is sent as a Bearer token. List models available to that key:
+
+```bash
+curl http://platform.test/v1/models \
+  -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-Serving proxies OpenAI-compatible requests to Inference, including streamed SSE responses. Inference publishes each request payload to RabbitMQ as a persistent message. RabbitMQ carries it through durable request, retry, and dead-letter queues; the payload can remain in the broker while awaiting processing or acknowledgement. The reply queue is temporary and carries the synchronous result or SSE deltas. PostgreSQL stores billing metadata and token counts, not prompts or generated output. The platform does not use Redis; RabbitMQ handles request/reply messaging and domain events. The web console uses the platform APIs for account and administrative workflows.
+Use a model ID returned by that endpoint to create a chat completion:
 
-## Technology
+```bash
+curl http://platform.test/v1/chat/completions \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "MODEL_ID_FROM_V1_MODELS",
+    "messages": [{"role": "user", "content": "Hello"}],
+    "max_completion_tokens": 128,
+    "stream": false
+  }'
+```
 
-| Area | Main technologies |
-| --- | --- |
-| Web console | React, TypeScript, Vite |
-| Backend services | Python 3.12, FastAPI, Pydantic, Tortoise ORM |
-| Data and messaging | PostgreSQL, RabbitMQ request/reply and domain events |
-| Model operations | Kubernetes, vLLM-compatible runtime, MLflow |
-| Local routing and monitoring | Traefik Ingress, Prometheus, Grafana |
+Set `"stream": true` to receive a streamed response when the deployment supports it. The API currently exposes `GET /v1/models` and `POST /v1/chat/completions` for model access.
 
 ## Run locally
 
-The included local setup targets **Windows with Docker Desktop as the Docker engine and a separate k3d Kubernetes cluster**. The pre-existing Docker Desktop Kubernetes cluster and its data are left untouched. Model serving requires NVIDIA GPU access in the k3d node; the GPU path is not yet verified end to end.
+The local setup targets **Windows, Docker Desktop, and a separate k3d Kubernetes cluster**. It does not use Docker Desktop’s built-in Kubernetes cluster.
 
 ### Requirements
 
-- Windows, Docker Desktop with its Linux container engine, Docker CLI, and an NVIDIA GPU.
-- PowerShell 7 or later and `kubectl`. The launch script downloads the pinned `k3d` version into the ignored project-local `.tools/` directory when needed.
-- The local `.env` contains credentials, database connection settings, HTTP listener hosts, and the shared debug flag. Machine-specific hostname/GPU settings and image/tool versions are tracked in the project infrastructure configuration.
-- Administrator access for the optional local hostname setup, which edits the Windows hosts file and configures a port proxy.
+- Windows with Docker Desktop running its Linux container engine.
+- PowerShell 7 or later, Docker CLI, and `kubectl`.
+- An NVIDIA GPU for model inference in the local Kubernetes cluster.
+- Administrator access when setting up the local hostname and port forwarding.
 
-### Start the platform
+The launcher downloads its pinned k3d executable into the ignored `.tools/` directory when it is missing.
+
+### Start
 
 From the repository root, create the local environment file:
 
@@ -91,56 +79,44 @@ From the repository root, create the local environment file:
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and replace each `replace-with-...` value with a local secret. Set the hostname, ingress port, cluster name, and GPU-specific settings for this machine in `infrastructure/local/settings.psd1`. Keep `.env` local; it contains credentials.
+Replace the example credentials in `.env` with local values. Review `infrastructure/local/settings.psd1` for the machine-specific hostname, cluster, ingress, and GPU settings. Keep `.env` private; it contains credentials.
 
-Build the images and start the Kubernetes workloads:
+Build the images and start the platform:
 
 ```powershell
 ./scripts/kubernetes.ps1 Up
 ```
 
-`Up` creates the named k3d GPU cluster if it does not exist, then builds/imports local images and deploys the platform. `Start` starts the existing cluster and workloads. The standalone cluster lifecycle is also available:
-
-```powershell
-./scripts/cluster.ps1 Status
-./scripts/cluster.ps1 Stop
-```
-
-Check workload status:
+Check status or stop the cluster and workloads with:
 
 ```powershell
 ./scripts/kubernetes.ps1 Status
+./scripts/kubernetes.ps1 Stop
 ```
 
-To use the configured hostname without typing a port, open an **elevated PowerShell** and run:
+With the default local settings and `DEBUG=true`, the local interface uses `http://platform.test`. The startup flow configures the Windows hosts entry and port forwarding and may request an elevated PowerShell session.
 
-```powershell
-./scripts/local-hostname.ps1
-```
+`Up` creates the configured k3d cluster if needed, builds and imports the local images, and deploys the workloads. A running web interface does not mean a model is ready: an administrator must enable a deployment whose runtime is available.
 
-The script prints the local HTTP address after it updates the hosts file and forwards port 80 to the configured Kubernetes Ingress NodePort. If you skip this step, use the configured hostname with the ingress NodePort from `infrastructure/local/settings.psd1`.
+## Technology
 
-When `DEBUG=true`, `scripts/kubernetes.ps1 Start` configures the local hostname and prints the portless debug UI URL. Windows shows an administrator prompt because the script updates the hosts file and forwards port 80 to the configured Ingress NodePort. `LocalHostname` and `KubernetesIngressNodePort` in `infrastructure/local/settings.psd1` control the address and target port.
+| Area | Technologies |
+| --- | --- |
+| Web interface | React, TypeScript, Vite |
+| Application APIs | Python, FastAPI |
+| Persistent application data | PostgreSQL |
+| Messaging | RabbitMQ |
+| Model operations | Kubernetes, vLLM-compatible runtime, MLflow |
+| Local routing and monitoring | Traefik, Prometheus, Grafana |
 
-Other useful actions are `Build` (build local images), `Start` (start existing images), `Stop`, `Restart`, `Publish -ImageRegistry <registry>` (push images to an explicitly selected registry), `Registry` (port-forward MLflow), and `Database` (port-forward PostgreSQL). Run `./scripts/kubernetes.ps1 Status` to inspect the cluster at any time.
+## Data and current limits
 
-The first startup also initializes service database schemas and applies the platform workloads. A ready web console does not imply that a model is ready: inference requires a deployment configured by an administrator and a working model runtime.
-
-## Configuration
-
-`.env.example` is the configuration reference for PostgreSQL container initialization, the shared `DATABASE_URL`, `INTERNAL_AUTH_SECRET`, and `DEBUG` setting, service-specific HTTP hosts and credentials, and external infrastructure credentials. `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` initialize the PostgreSQL container; all application services use the shared `DATABASE_URL`. Listener ports and fixed internal service addresses are defined by the platform. Infrastructure versions, local hostname, Ingress NodePort, storage sizes, and GPU node settings live in `infrastructure/local/settings.psd1`. The launcher verifies that the cluster publishes a physical GPU resource and the `nvidia` RuntimeClass.
-
-By default, the script builds application images and imports them into the named k3d cluster with `k3d image import`. To publish images, pass `-ImageRegistry <registry>` to `Publish`; then pass the same registry to `Up` or `Start` to deploy them.
-
-## Known limits
-
-- The project does not claim production readiness, high availability, or service-level guarantees.
-- Model inference depends on GPU passthrough to the k3d node, the NVIDIA device plugin/runtime, available VRAM, and an administrator-configured ready deployment. There is no launcher fallback to CPU or another engine.
-- The NVIDIA device plugin advertises physical GPUs without time-slicing. Each model replica requests the configured GPU count; replicas beyond available GPUs remain Pending until a GPU is available.
-- GPU remains unverified until a real Kubernetes GPU Pod executes CUDA work and a model deployment completes inference in k3d. Docker Desktop `docker run --gpus all` alone does not establish this.
-- The Docker Desktop Kubernetes cluster is not the target and is not deleted or modified by the k3d lifecycle script.
-- The local hostname helper changes Windows networking configuration and requires an elevated shell.
-- The example secrets and storage values are for local development. Set your own values before starting the platform.
+- PostgreSQL stores platform records such as accounts, usage, and billing data. It does not store inference prompts or generated text.
+- Inference requests are sent as persistent messages through durable RabbitMQ queues. A prompt can remain in the broker while waiting for processing, retry, or acknowledgement. Responses use a temporary reply queue.
+- The platform does not currently use Redis.
+- GPU inference in the k3d cluster has not been verified end to end. It depends on GPU passthrough, the NVIDIA device plugin, available VRAM, and a ready model deployment. The launcher does not switch to CPU as a fallback.
+- The NVIDIA device plugin advertises physical GPUs without time-slicing. Model replicas that request more GPUs than are available remain pending.
+- The local scripts and example credentials are for development. The project does not claim production readiness, high availability, or production security guarantees.
 
 ---
 
