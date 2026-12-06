@@ -4,65 +4,57 @@ param(
     [Parameter(Position = 0)]
     [ValidateSet("Up", "Build", "Publish", "Start", "Stop", "Restart", "Status", "Registry", "Database")]
     [string]$Action = "Status",
-    [string]$KubeContext
+    [string]$KubeContext,
+    [string]$ImageRegistry
 )
 
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $manifestRoot = Join-Path $projectRoot "infrastructure/k8s"
+$script:installSettings = Import-PowerShellDataFile (Join-Path $projectRoot "infrastructure/local/settings.psd1")
 $env:PATH = "$(Join-Path $projectRoot '.tools');$env:PATH"
 $environmentFile = Join-Path $projectRoot ".env"
 $script:settings = @{}
 $script:context = $KubeContext
 $script:images = @{}
+$script:vllmImage = ""
 $script:serviceChecksums = @{}
 $script:mlflowSecretChecksum = ""
 $script:grafanaSecretChecksum = ""
 $script:rabbitMqSecretChecksum = ""
-$script:imageMode = ""
 
 $script:configKeys = @{
     identity = @(
-        "PLATFORM_IDENTITY_HOST", "PLATFORM_IDENTITY_PORT", "PLATFORM_IDENTITY_DEBUG",
-        "PLATFORM_IDENTITY_CORS_ORIGINS"
+        "IDENTITY_HOST", "DEBUG"
     )
     billing = @(
-        "PLATFORM_BILLING_HOST", "PLATFORM_BILLING_PORT",
-        "PLATFORM_BILLING_DEBUG", "PLATFORM_BILLING_CORS_ORIGINS"
+        "BILLING_HOST",
+        "DEBUG"
     )
     catalog = @(
-        "PLATFORM_CATALOG_HOST", "PLATFORM_CATALOG_PORT",
-        "PLATFORM_CATALOG_DEBUG", "PLATFORM_CATALOG_CORS_ORIGINS",
-        "PLATFORM_CATALOG_PUBLISH_DATABASE_PORT",
-        "PLATFORM_CATALOG_MLFLOW_TRACKING_URI", "PLATFORM_CATALOG_MLFLOW_PUBLISH_TRACKING_URI",
-        "PLATFORM_CATALOG_MLFLOW_RUNTIME_SECRET_NAME", "PLATFORM_MLFLOW_IMAGE",
-        "PLATFORM_CATALOG_VLLM_IMAGE",
-        "PLATFORM_CATALOG_KUBERNETES_RUNTIME_NAMESPACE",
-        "PLATFORM_CATALOG_KUBERNETES_GPU_RESOURCE_NAME",
-        "PLATFORM_CATALOG_KUBERNETES_GPU_RUNTIME_CLASS",
-        "PLATFORM_CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH"
+        "CATALOG_HOST",
+        "DEBUG",
+        "CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH"
     )
     inference = @(
-        "PLATFORM_INFERENCE_HOST", "PLATFORM_INFERENCE_PORT", "PLATFORM_INFERENCE_DEBUG",
-        "PLATFORM_INFERENCE_CORS_ORIGINS"
+        "INFERENCE_HOST", "DEBUG"
     )
     'serving' = @(
-        "PLATFORM_SERVING_HOST", "PLATFORM_SERVING_PORT",
-        "PLATFORM_SERVING_DEBUG"
+        "SERVING_HOST",
+        "DEBUG"
     )
 }
 $script:secretKeys = @{
-    identity = @("PLATFORM_IDENTITY_DATABASE_URL", "PLATFORM_IDENTITY_INTERNAL_SECRET", "PLATFORM_IDENTITY_BILLING_INTERNAL_SECRET", "PLATFORM_IDENTITY_API_KEY_HASH_SECRET", "PLATFORM_IDENTITY_JWT_SECRET", "PLATFORM_RABBITMQ_URL")
-    billing = @("PLATFORM_BILLING_DATABASE_URL", "PLATFORM_BILLING_INTERNAL_SECRET", "PLATFORM_RABBITMQ_URL")
+    identity = @("DATABASE_URL", "INTERNAL_AUTH_SECRET", "IDENTITY_API_KEY_HASH_SECRET", "IDENTITY_JWT_SECRET", "RABBITMQ_URL")
+    billing = @("DATABASE_URL", "INTERNAL_AUTH_SECRET", "RABBITMQ_URL")
     catalog = @(
-        "PLATFORM_CATALOG_DATABASE_URL", "PLATFORM_CATALOG_INTERNAL_SECRET",
-        "PLATFORM_MLFLOW_ADMIN_USERNAME", "PLATFORM_MLFLOW_ADMIN_PASSWORD",
-        "PLATFORM_MLFLOW_RUNTIME_USERNAME", "PLATFORM_MLFLOW_RUNTIME_PASSWORD"
+        "DATABASE_URL", "INTERNAL_AUTH_SECRET",
+        "MLFLOW_ADMIN_USERNAME", "MLFLOW_ADMIN_PASSWORD",
+        "MLFLOW_RUNTIME_USERNAME", "MLFLOW_RUNTIME_PASSWORD"
     )
-    inference = @("PLATFORM_INFERENCE_INTERNAL_AUTH_SECRET", "PLATFORM_RABBITMQ_URL")
+    inference = @("INTERNAL_AUTH_SECRET", "RABBITMQ_URL")
     'serving' = @(
-        "PLATFORM_IDENTITY_INTERNAL_SECRET", "PLATFORM_CATALOG_INTERNAL_SECRET",
-        "PLATFORM_BILLING_INTERNAL_SECRET", "PLATFORM_INFERENCE_INTERNAL_AUTH_SECRET"
+        "INTERNAL_AUTH_SECRET"
     )
 }
 
@@ -94,15 +86,15 @@ function Get-RequiredSetting([string]$Name) {
 }
 
 function Get-RabbitMqConnection {
-    $connection = [uri](Get-RequiredSetting "PLATFORM_RABBITMQ_URL")
+    $connection = [uri](Get-RequiredSetting "RABBITMQ_URL")
     if (-not $connection.IsAbsoluteUri -or $connection.Scheme -cne "amqp" -or $connection.Host -cne "rabbitmq" -or $connection.Port -ne 5672) {
-        throw "PLATFORM_RABBITMQ_URL must use amqp:// and address the in-cluster rabbitmq service on port 5672."
+        throw "RABBITMQ_URL must use amqp:// and address the in-cluster rabbitmq service on port 5672."
     }
     $userInfo = $connection.GetComponents([UriComponents]::UserInfo, [UriFormat]::UriEscaped)
     $credentials = $userInfo -split ":", 2
     $virtualHost = [uri]::UnescapeDataString($connection.AbsolutePath.TrimStart('/'))
     if ($credentials.Count -ne 2 -or [string]::IsNullOrWhiteSpace($credentials[0]) -or [string]::IsNullOrWhiteSpace($credentials[1]) -or [string]::IsNullOrWhiteSpace($virtualHost) -or $connection.Query -or $connection.Fragment) {
-        throw "PLATFORM_RABBITMQ_URL must include a username, password, and virtual host, without query or fragment."
+        throw "RABBITMQ_URL must include a username, password, and virtual host, without query or fragment."
     }
     return @{
         Username = [uri]::UnescapeDataString($credentials[0])
@@ -128,7 +120,14 @@ function Get-TextChecksum([string]$Value) {
 
 function Get-SettingsChecksum([string[]]$Keys) {
     $keys = @($Keys | Sort-Object)
-    $values = foreach ($key in $keys) { "$key=$([string]$script:settings[$key])" }
+    $values = foreach ($key in $keys) {
+        $value = if ($key -eq "CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH") {
+            [string]$script:installSettings.GpuDriverLibraryPath
+        } else {
+            [string]$script:settings[$key]
+        }
+        "$key=$value"
+    }
     return Get-TextChecksum ($values -join "`n")
 }
 
@@ -148,16 +147,12 @@ function Get-FirstManifestDocument([string]$Manifest) {
 }
 
 function Initialize-Context {
-    $clusterName = Get-RequiredSetting "PLATFORM_KUBERNETES_CLUSTER_NAME"
+    $clusterName = $script:installSettings.ClusterName
     $expectedContext = "k3d-$clusterName"
-    $configuredContext = Get-RequiredSetting "PLATFORM_KUBERNETES_CONTEXT"
-    if ($configuredContext -cne $expectedContext) {
-        throw "PLATFORM_KUBERNETES_CONTEXT must be '$expectedContext' for the configured k3d cluster."
-    }
     if (-not [string]::IsNullOrWhiteSpace($script:context) -and $script:context -cne $expectedContext) {
         throw "The requested kube context '$($script:context)' does not match '$expectedContext'."
     }
-    $script:context = $configuredContext
+    $script:context = $expectedContext
 }
 
 function Invoke-Kubectl([string[]]$Arguments) {
@@ -171,105 +166,58 @@ function Invoke-Cluster([string]$ClusterAction) {
 }
 
 function Read-Images {
-    $script:imageMode = Get-RequiredSetting "PLATFORM_KUBERNETES_IMAGE_MODE"
-    if ($script:imageMode -notin @("local", "registry")) { throw "PLATFORM_KUBERNETES_IMAGE_MODE must be local or registry." }
-    $tag = Get-RequiredSetting "PLATFORM_IMAGE_TAG"
-    if ($tag -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$') { throw "PLATFORM_IMAGE_TAG is not a valid image tag." }
+    $tag = $script:installSettings.ImageTag
     $names = @("identity", "billing", "catalog", "inference", "serving", "web")
-    $registry = if ($script:imageMode -eq "registry") { (Get-RequiredSetting "PLATFORM_IMAGE_REGISTRY").TrimEnd('/') } else { "" }
-    if ($registry -match '^https?://' -or $registry -match '\s') { throw "PLATFORM_IMAGE_REGISTRY must not contain a URL scheme or whitespace." }
+    $registry = if ($ImageRegistry) { $ImageRegistry.TrimEnd('/') } else { "" }
+    if ($registry -match '^https?://' -or $registry -match '\s') { throw "ImageRegistry must not contain a URL scheme or whitespace." }
     foreach ($name in $names) {
         $imageName = "platform-$name"
         $script:images[$name] = if ($registry) { "$registry/${imageName}:$tag" } else { "${imageName}:$tag" }
     }
-}
-
-function Assert-TcpPort([string]$Name) {
-    $value = Get-RequiredSetting $Name
-    $port = 0
-    if (-not [int]::TryParse($value, [ref]$port) -or $port -lt 1 -or $port -gt 65535) {
-        throw "$Name must be a valid TCP port."
-    }
+    $script:vllmImage = if ($registry) { "$registry/platform-vllm-openai:$tag" } else { $script:installSettings.VllmImage }
 }
 
 function Assert-StartConfiguration {
     Initialize-Context
     Read-Images
 
-    if ((Get-RequiredSetting "PLATFORM_KUBERNETES_GPU_ENABLED") -cne "true") {
-        throw "PLATFORM_KUBERNETES_GPU_ENABLED must be true; model serving requires a GPU-enabled Kubernetes node."
-    }
-
     foreach ($name in @("identity", "billing", "catalog", "inference", "serving")) {
         foreach ($key in $script:configKeys[$name]) {
-            if ($key -eq "PLATFORM_CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH") { continue }
+            if ($key -eq "CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH") { continue }
             $null = Get-RequiredSetting $key
         }
         foreach ($key in $script:secretKeys[$name]) { $null = Get-RequiredSetting $key }
     }
     $requiredSettings = @(
-        "PLATFORM_KUBERNETES_ROLLOUT_TIMEOUT_SECONDS",
-        "PLATFORM_GRAFANA_ADMIN_PASSWORD", "PLATFORM_MLFLOW_FLASK_SERVER_SECRET_KEY",
-        "PLATFORM_MLFLOW_ARTIFACT_STORAGE_SIZE",
+        "GRAFANA_ADMIN_PASSWORD", "MLFLOW_FLASK_SERVER_SECRET_KEY",
         "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"
     )
-    $requiredSettings += "PLATFORM_KUBERNETES_GPU_SHARING_REPLICAS"
     foreach ($key in $requiredSettings) { $null = Get-RequiredSetting $key }
 
-    foreach ($name in @("IDENTITY", "BILLING", "CATALOG", "INFERENCE", "SERVING")) {
-        Assert-TcpPort "PLATFORM_${name}_PORT"
-    }
-    $script:namespace = Get-RequiredSetting "PLATFORM_KUBERNETES_NAMESPACE"
+    $script:namespace = $script:installSettings.Namespace
     if ($script:namespace -notmatch '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$' -or $script:namespace.Length -gt 63) {
-        throw "PLATFORM_KUBERNETES_NAMESPACE must be a valid Kubernetes namespace name."
+        throw "Namespace in infrastructure/local/settings.psd1 must be a valid Kubernetes namespace name."
     }
-    $script:runtimeNamespace = Get-RequiredSetting "PLATFORM_CATALOG_KUBERNETES_RUNTIME_NAMESPACE"
+    $script:runtimeNamespace = $script:installSettings.ModelRuntimeNamespace
     if ($script:runtimeNamespace -notmatch '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$' -or $script:runtimeNamespace.Length -gt 63) {
-        throw "PLATFORM_CATALOG_KUBERNETES_RUNTIME_NAMESPACE must be a valid Kubernetes namespace name."
+        throw "ModelRuntimeNamespace in infrastructure/local/settings.psd1 must be a valid Kubernetes namespace name."
     }
-    $runtimeSecretName = Get-RequiredSetting "PLATFORM_CATALOG_MLFLOW_RUNTIME_SECRET_NAME"
+    $runtimeSecretName = $script:installSettings.MlflowRuntimeSecretName
     if ($runtimeSecretName -notmatch '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$' -or $runtimeSecretName.Length -gt 253) {
-        throw "PLATFORM_CATALOG_MLFLOW_RUNTIME_SECRET_NAME must be a valid Kubernetes Secret name."
+        throw "MlflowRuntimeSecretName in infrastructure/local/settings.psd1 must be a valid Kubernetes Secret name."
     }
 
-    $sharingReplicas = 0
-    if (-not [int]::TryParse((Get-RequiredSetting "PLATFORM_KUBERNETES_GPU_SHARING_REPLICAS"), [ref]$sharingReplicas) -or $sharingReplicas -lt 1) {
-        throw "PLATFORM_KUBERNETES_GPU_SHARING_REPLICAS must be a positive integer."
+    $databaseUrl = Get-RequiredSetting "DATABASE_URL"
+    if ($databaseUrl -notmatch '^postgres(ql)?://') {
+        throw "DATABASE_URL must use a PostgreSQL connection URL."
     }
-    $timeout = 0
-    if (-not [int]::TryParse((Get-RequiredSetting "PLATFORM_KUBERNETES_ROLLOUT_TIMEOUT_SECONDS"), [ref]$timeout) -or $timeout -lt 1) {
-        throw "PLATFORM_KUBERNETES_ROLLOUT_TIMEOUT_SECONDS must be a positive integer."
+    if ($databaseUrl -match '[?&]options=') {
+        throw "DATABASE_URL already sets PostgreSQL options; the MLflow schema search path must be configured separately."
     }
-
-    $internalSecrets = @(
-        (Get-RequiredSetting "PLATFORM_IDENTITY_INTERNAL_SECRET"),
-        (Get-RequiredSetting "PLATFORM_IDENTITY_BILLING_INTERNAL_SECRET"),
-        (Get-RequiredSetting "PLATFORM_BILLING_INTERNAL_SECRET"),
-        (Get-RequiredSetting "PLATFORM_CATALOG_INTERNAL_SECRET"),
-        (Get-RequiredSetting "PLATFORM_INFERENCE_INTERNAL_AUTH_SECRET")
-    )
-    if (@($internalSecrets | Select-Object -Unique).Count -ne 1) {
-        throw "All backend internal auth secrets must match because service clients share this bearer credential."
-    }
-    $null = [uri](Get-RequiredSetting "PLATFORM_CATALOG_MLFLOW_TRACKING_URI")
-    $catalogDatabaseUrl = Get-RequiredSetting "PLATFORM_CATALOG_DATABASE_URL"
-    if ($catalogDatabaseUrl -notmatch '^postgres(ql)?://') {
-        throw "PLATFORM_CATALOG_DATABASE_URL must use a PostgreSQL connection URL."
-    }
-    if ($catalogDatabaseUrl -match '[?&]options=') {
-        throw "PLATFORM_CATALOG_DATABASE_URL already sets PostgreSQL options; the MLflow schema search path must be configured separately."
-    }
-    $storageSize = Get-RequiredSetting "PLATFORM_MLFLOW_ARTIFACT_STORAGE_SIZE"
-    if ($storageSize -notmatch '^\d+(Ki|Mi|Gi|Ti)$') { throw "PLATFORM_MLFLOW_ARTIFACT_STORAGE_SIZE must use a Kubernetes storage unit." }
-    $rabbitMqStorageSize = Get-RequiredSetting "PLATFORM_RABBITMQ_STORAGE_SIZE"
-    if ($rabbitMqStorageSize -notmatch '^\d+(Ki|Mi|Gi|Ti)$') { throw "PLATFORM_RABBITMQ_STORAGE_SIZE must use a Kubernetes storage unit." }
-    $null = Get-RequiredSetting "PLATFORM_RABBITMQ_IMAGE"
     $null = Get-RabbitMqConnection
-
-    $null = Get-RequiredSetting "PLATFORM_TRAEFIK_IMAGE"
-    $nodePort = 0
-    if (-not [int]::TryParse((Get-RequiredSetting "PLATFORM_KUBERNETES_INGRESS_NODE_PORT"), [ref]$nodePort) -or $nodePort -lt 30000 -or $nodePort -gt 32767) {
-        throw "PLATFORM_KUBERNETES_INGRESS_NODE_PORT must be a Kubernetes NodePort (30000-32767)."
+    $nodePort = [int]$script:installSettings.KubernetesIngressNodePort
+    if ($nodePort -lt 30000 -or $nodePort -gt 32767) {
+        throw "KubernetesIngressNodePort in infrastructure/local/settings.psd1 must be a Kubernetes NodePort (30000-32767)."
     }
 
     foreach ($fileName in @(
@@ -296,24 +244,24 @@ function Build-Images {
     }
     Invoke-Checked "docker" @("build", "--tag", $script:images.web, "--file", "frontend/Dockerfile", ".")
     Invoke-Checked "docker" @(
-        "build", "--tag", (Get-RequiredSetting "PLATFORM_CATALOG_VLLM_IMAGE"),
-        "--build-arg", "VLLM_BASE_IMAGE=$(Get-RequiredSetting 'PLATFORM_CATALOG_VLLM_BASE_IMAGE')",
+        "build", "--tag", $script:vllmImage,
+        "--build-arg", "VLLM_BASE_IMAGE=$($script:installSettings.VllmBaseImage)",
         "--file", "infrastructure/model-runtime/Dockerfile", "."
     )
 }
 
 function Publish-Images {
     Read-Images
-    if ($script:imageMode -ne "registry") { throw "Publishing requires PLATFORM_KUBERNETES_IMAGE_MODE=registry." }
+    if (-not $ImageRegistry) { throw "Pass -ImageRegistry to publish images." }
     Build-Images
     foreach ($image in $script:images.Values) { Invoke-Checked "docker" @("push", $image) }
-    Invoke-Checked "docker" @("push", (Get-RequiredSetting "PLATFORM_CATALOG_VLLM_IMAGE"))
+    Invoke-Checked "docker" @("push", $script:vllmImage)
 }
 
 function Import-LocalImages {
     Read-Images
-    $cluster = Get-RequiredSetting "PLATFORM_KUBERNETES_CLUSTER_NAME"
-    $images = @($script:images.Values) + (Get-RequiredSetting "PLATFORM_CATALOG_VLLM_IMAGE")
+    $cluster = $script:installSettings.ClusterName
+    $images = @($script:images.Values) + $script:vllmImage
     Invoke-Checked "k3d" (@("image", "import") + $images + @("--cluster", $cluster))
 }
 
@@ -321,11 +269,21 @@ function Apply-ServiceSettings {
     foreach ($name in @("identity", "billing", "catalog", "inference", "serving")) {
         $configData = @{}
         foreach ($key in $script:configKeys[$name]) {
-            if ($key -eq "PLATFORM_CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH") {
-                $configData[$key] = [string]$script:settings[$key]
+            if ($key -eq "CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH") {
+                $configData[$key] = [string]$script:installSettings.GpuDriverLibraryPath
             } else {
                 $configData[$key] = Get-RequiredSetting $key
             }
+        }
+        if ($name -eq "catalog") {
+            $configData["CATALOG_MLFLOW_TRACKING_URI"] = $script:installSettings.MlflowTrackingUri
+            $configData["CATALOG_MLFLOW_PUBLISH_TRACKING_URI"] = $script:installSettings.MlflowPublishTrackingUri
+            $configData["CATALOG_MLFLOW_RUNTIME_SECRET_NAME"] = $script:installSettings.MlflowRuntimeSecretName
+            $configData["CATALOG_KUBERNETES_RUNTIME_NAMESPACE"] = $script:installSettings.ModelRuntimeNamespace
+            $configData["CATALOG_KUBERNETES_GPU_RESOURCE_NAME"] = $script:installSettings.KubernetesGpuResourceName
+            $configData["CATALOG_KUBERNETES_GPU_RUNTIME_CLASS"] = $script:installSettings.KubernetesGpuRuntimeClass
+            $configData["MLFLOW_IMAGE"] = $script:installSettings.MlflowImage
+            $configData["CATALOG_VLLM_IMAGE"] = $script:vllmImage
         }
         $configMap = @{
             apiVersion = "v1"; kind = "ConfigMap"
@@ -349,11 +307,11 @@ function Apply-ServiceSettings {
     }
 
     $postgresPassword = Get-RequiredSetting "POSTGRES_PASSWORD"
-    $grafanaPassword = Get-RequiredSetting "PLATFORM_GRAFANA_ADMIN_PASSWORD"
+    $grafanaPassword = Get-RequiredSetting "GRAFANA_ADMIN_PASSWORD"
     $postgresSecret = @{
         apiVersion = "v1"; kind = "Secret"
         metadata = @{ name = "platform-secrets"; namespace = $script:namespace }
-        type = "Opaque"; stringData = @{ POSTGRES_PASSWORD = $postgresPassword; PLATFORM_GRAFANA_ADMIN_PASSWORD = $grafanaPassword }
+        type = "Opaque"; stringData = @{ POSTGRES_PASSWORD = $postgresPassword; GRAFANA_ADMIN_PASSWORD = $grafanaPassword }
     } | ConvertTo-Json -Depth 4 -Compress
     $postgresSecret | & kubectl --context $script:context apply -f -
     if ($LASTEXITCODE -ne 0) { throw "Could not apply the PostgreSQL Secret." }
@@ -374,7 +332,7 @@ function Apply-ServiceSettings {
     if ($LASTEXITCODE -ne 0) { throw "Could not apply the RabbitMQ Secret." }
     $script:rabbitMqSecretChecksum = Get-TextChecksum (Get-SecretResourceVersion "rabbitmq-secrets" $script:namespace)
 
-    $trackingUri = [uri](Get-RequiredSetting "PLATFORM_CATALOG_MLFLOW_TRACKING_URI")
+    $trackingUri = [uri]$script:installSettings.MlflowTrackingUri
     $allowedHosts = @($trackingUri.Authority, "localhost:*", "127.0.0.1:*") -join ","
     $mlflowConfig = @{
         apiVersion = "v1"; kind = "ConfigMap"
@@ -384,13 +342,13 @@ function Apply-ServiceSettings {
     $mlflowConfig | & kubectl --context $script:context apply -f -
     if ($LASTEXITCODE -ne 0) { throw "Could not apply the MLflow ConfigMap." }
 
-    $catalogDatabaseUrl = Get-RequiredSetting "PLATFORM_CATALOG_DATABASE_URL"
-    $mlflowBackendUrl = $catalogDatabaseUrl -replace '^postgres://', 'postgresql://'
+    $databaseUrl = Get-RequiredSetting "DATABASE_URL"
+    $mlflowBackendUrl = $databaseUrl -replace '^postgres://', 'postgresql://'
     $querySeparator = if ($mlflowBackendUrl.Contains("?")) { "&" } else { "?" }
     $mlflowBackendUrl += "${querySeparator}options=-csearch_path%3Dmlflow"
-    $mlflowAdminUsername = Get-RequiredSetting "PLATFORM_MLFLOW_ADMIN_USERNAME"
-    $mlflowAdminPassword = Get-RequiredSetting "PLATFORM_MLFLOW_ADMIN_PASSWORD"
-    $mlflowFlaskSecret = Get-RequiredSetting "PLATFORM_MLFLOW_FLASK_SERVER_SECRET_KEY"
+    $mlflowAdminUsername = Get-RequiredSetting "MLFLOW_ADMIN_USERNAME"
+    $mlflowAdminPassword = Get-RequiredSetting "MLFLOW_ADMIN_PASSWORD"
+    $mlflowFlaskSecret = Get-RequiredSetting "MLFLOW_FLASK_SERVER_SECRET_KEY"
     $mlflowSecret = @{
         apiVersion = "v1"; kind = "Secret"
         metadata = @{ name = "mlflow-secrets"; namespace = $script:namespace }
@@ -410,14 +368,14 @@ function Apply-ServiceSettings {
     )
     $script:grafanaSecretChecksum = Get-TextChecksum $sharedSecretResourceVersion
 
-    $readerSecretName = Get-RequiredSetting "PLATFORM_CATALOG_MLFLOW_RUNTIME_SECRET_NAME"
+    $readerSecretName = $script:installSettings.MlflowRuntimeSecretName
     $readerSecret = @{
         apiVersion = "v1"; kind = "Secret"
         metadata = @{ name = $readerSecretName; namespace = $script:runtimeNamespace }
         type = "Opaque"
         stringData = @{
-            MLFLOW_TRACKING_USERNAME = Get-RequiredSetting "PLATFORM_MLFLOW_RUNTIME_USERNAME"
-            MLFLOW_TRACKING_PASSWORD = Get-RequiredSetting "PLATFORM_MLFLOW_RUNTIME_PASSWORD"
+            MLFLOW_TRACKING_USERNAME = Get-RequiredSetting "MLFLOW_RUNTIME_USERNAME"
+            MLFLOW_TRACKING_PASSWORD = Get-RequiredSetting "MLFLOW_RUNTIME_PASSWORD"
         }
     } | ConvertTo-Json -Depth 4 -Compress
     $readerSecret | & kubectl --context $script:context apply -f -
@@ -427,6 +385,7 @@ function Apply-ServiceSettings {
 function Render-Manifest([string]$Path) {
     $manifest = Get-Content -LiteralPath $Path -Raw
     $normalizedPath = $Path.Replace('\', '/')
+    $manifest = $manifest.Replace("__PLATFORM_SERVICE_PORT__", [string]$script:installSettings.ServicePort)
     $manifest = $manifest.Replace("__PLATFORM_KUBERNETES_NAMESPACE__", $script:namespace)
     $manifest = $manifest.Replace("__PLATFORM_CATALOG_KUBERNETES_RUNTIME_NAMESPACE__", $script:runtimeNamespace)
     $imagePlaceholders = @{
@@ -436,33 +395,28 @@ function Render-Manifest([string]$Path) {
     foreach ($name in $imagePlaceholders.Keys) {
         $manifest = $manifest.Replace("__PLATFORM_$($imagePlaceholders[$name])_IMAGE__", $script:images[$name])
     }
-    foreach ($name in @("identity", "billing", "catalog", "inference", "serving")) {
-        $serviceKey = if ($name -eq "serving") { "SERVING" } else { $name.ToUpperInvariant() }
-        $portKey = "PLATFORM_${serviceKey}_PORT"
-        if ($script:settings.ContainsKey($portKey)) { $manifest = $manifest.Replace("__${portKey}__", [string]$script:settings[$portKey]) }
-    }
     if ($normalizedPath.EndsWith("06-routing/traefik.yaml")) {
-        $manifest = $manifest.Replace("__PLATFORM_KUBERNETES_INGRESS_NODE_PORT__", (Get-RequiredSetting "PLATFORM_KUBERNETES_INGRESS_NODE_PORT"))
-        $manifest = $manifest.Replace("__PLATFORM_TRAEFIK_IMAGE__", (Get-RequiredSetting "PLATFORM_TRAEFIK_IMAGE"))
+        $manifest = $manifest.Replace("__PLATFORM_KUBERNETES_INGRESS_NODE_PORT__", [string]$script:installSettings.KubernetesIngressNodePort)
+        $manifest = $manifest.Replace("__PLATFORM_TRAEFIK_IMAGE__", $script:installSettings.TraefikImage)
     }
     if ($normalizedPath.EndsWith("02-database/postgres-statefulset.yaml")) {
         $manifest = $manifest.Replace("__POSTGRES_DB__", (Get-RequiredSetting "POSTGRES_DB"))
         $manifest = $manifest.Replace("__POSTGRES_USER__", (Get-RequiredSetting "POSTGRES_USER"))
     }
     if ($normalizedPath.EndsWith("02-database/rabbitmq-statefulset.yaml")) {
-        $manifest = $manifest.Replace("__PLATFORM_RABBITMQ_IMAGE__", (Get-RequiredSetting "PLATFORM_RABBITMQ_IMAGE"))
+        $manifest = $manifest.Replace("__PLATFORM_RABBITMQ_IMAGE__", $script:installSettings.RabbitMqImage)
         $manifest = $manifest.Replace("__PLATFORM_RABBITMQ_SECRET_CHECKSUM__", $script:rabbitMqSecretChecksum)
     }
     if ($normalizedPath.EndsWith("02-database/rabbitmq-pvc.yaml")) {
-        $storageSize = Get-RequiredSetting "PLATFORM_RABBITMQ_STORAGE_SIZE"
-        if ($storageSize -notmatch '^\d+(Ki|Mi|Gi|Ti)$') { throw "PLATFORM_RABBITMQ_STORAGE_SIZE must use a Kubernetes storage unit." }
+        $storageSize = $script:installSettings.RabbitMqStorageSize
+        if ($storageSize -notmatch '^\d+(Ki|Mi|Gi|Ti)$') { throw "RabbitMqStorageSize in infrastructure/local/settings.psd1 must use a Kubernetes storage unit." }
         $manifest = $manifest.Replace("__PLATFORM_RABBITMQ_STORAGE_SIZE__", $storageSize)
     }
     if ($normalizedPath.EndsWith("03-model/mlflow.yaml")) {
-        $storageSize = Get-RequiredSetting "PLATFORM_MLFLOW_ARTIFACT_STORAGE_SIZE"
-        if ($storageSize -notmatch '^\d+(Ki|Mi|Gi|Ti)$') { throw "PLATFORM_MLFLOW_ARTIFACT_STORAGE_SIZE must use a Kubernetes storage unit." }
+        $storageSize = $script:installSettings.MlflowArtifactStorageSize
+        if ($storageSize -notmatch '^\d+(Ki|Mi|Gi|Ti)$') { throw "MlflowArtifactStorageSize in infrastructure/local/settings.psd1 must use a Kubernetes storage unit." }
         $manifest = $manifest.Replace("__PLATFORM_MLFLOW_ARTIFACT_STORAGE_SIZE__", $storageSize)
-        $manifest = $manifest.Replace("__PLATFORM_MLFLOW_IMAGE__", (Get-RequiredSetting "PLATFORM_MLFLOW_IMAGE"))
+        $manifest = $manifest.Replace("__PLATFORM_MLFLOW_IMAGE__", $script:installSettings.MlflowImage)
         $manifest = $manifest.Replace("__POSTGRES_DB__", (Get-RequiredSetting "POSTGRES_DB"))
         $manifest = $manifest.Replace("__POSTGRES_USER__", (Get-RequiredSetting "POSTGRES_USER"))
     }
@@ -476,7 +430,7 @@ function Render-Manifest([string]$Path) {
         }
     }
     if ($normalizedPath.EndsWith("03-model/mlflow.yaml")) {
-        $trackingUri = [uri](Get-RequiredSetting "PLATFORM_CATALOG_MLFLOW_TRACKING_URI")
+        $trackingUri = [uri]$script:installSettings.MlflowTrackingUri
         $allowedHosts = @($trackingUri.Authority, "localhost:*", "127.0.0.1:*") -join ","
         $configMaterial = "$allowedHosts`n$(Get-FirstManifestDocument $manifest)"
         $manifest = $manifest.Replace(
@@ -503,20 +457,17 @@ function Render-DevicePluginManifest {
     $manifest = Get-Content -LiteralPath (Join-Path $manifestRoot "01-gpu/nvidia-device-plugin.yaml") -Raw
     $manifest = $manifest.Replace(
         "__PLATFORM_KUBERNETES_GPU_DEVICE_PLUGIN_IMAGE__",
-        (Get-RequiredSetting "PLATFORM_KUBERNETES_GPU_DEVICE_PLUGIN_IMAGE")
-    )
-    $manifest = $manifest.Replace(
-        "__PLATFORM_GPU_SHARING_REPLICAS__", (Get-RequiredSetting "PLATFORM_KUBERNETES_GPU_SHARING_REPLICAS")
+        $script:installSettings.NvidiaDevicePluginImage
     )
     $manifest = $manifest.Replace(
         "__PLATFORM_CATALOG_KUBERNETES_GPU_RUNTIME_CLASS__",
-        (Get-RequiredSetting "PLATFORM_CATALOG_KUBERNETES_GPU_RUNTIME_CLASS")
+        $script:installSettings.KubernetesGpuRuntimeClass
     )
     $manifest = $manifest.Replace(
         "__PLATFORM_CATALOG_KUBERNETES_GPU_RESOURCE_NAME__",
-        (Get-RequiredSetting "PLATFORM_CATALOG_KUBERNETES_GPU_RESOURCE_NAME")
+        $script:installSettings.KubernetesGpuResourceName
     )
-    $driverPath = [string]$script:settings["PLATFORM_CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH"]
+    $driverPath = [string]$script:installSettings.GpuDriverLibraryPath
     if ($driverPath) {
         $manifest = $manifest.Replace("__PLATFORM_CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH__", $driverPath)
     } else {
@@ -531,15 +482,14 @@ function Render-DevicePluginManifest {
 }
 
 function Wait-GpuResources {
-    $timeout = [int](Get-RequiredSetting "PLATFORM_KUBERNETES_ROLLOUT_TIMEOUT_SECONDS")
+    $timeout = [int]($script:installSettings.RolloutTimeoutSeconds)
     Invoke-Kubectl @(
         "rollout", "status", "daemonset/platform-nvidia-device-plugin",
         "-n", "kube-system", "--timeout=${timeout}s"
     )
 
-    $resource = Get-RequiredSetting "PLATFORM_CATALOG_KUBERNETES_GPU_RESOURCE_NAME"
-    $expectedGpuCount = [int](Get-RequiredSetting "PLATFORM_KUBERNETES_GPU_SHARING_REPLICAS")
-    $runtimeClass = Get-RequiredSetting "PLATFORM_CATALOG_KUBERNETES_GPU_RUNTIME_CLASS"
+    $resource = $script:installSettings.KubernetesGpuResourceName
+    $runtimeClass = $script:installSettings.KubernetesGpuRuntimeClass
     $deadline = [DateTimeOffset]::UtcNow.AddSeconds($timeout)
     $gpuReady = $false
     do {
@@ -552,14 +502,14 @@ function Wait-GpuResources {
         $runtime = Invoke-Kubectl @(
             "get", "runtimeclass", $runtimeClass, "--ignore-not-found", "-o", "name"
         )
-        $gpuReady = $gpuTotal -ge $expectedGpuCount -and [bool]$runtime
+        $gpuReady = $gpuTotal -gt 0 -and [bool]$runtime
         if (-not $gpuReady -and [DateTimeOffset]::UtcNow -lt $deadline) {
             Start-Sleep -Seconds 1
         }
     } while (-not $gpuReady -and [DateTimeOffset]::UtcNow -lt $deadline)
 
     if (-not $gpuReady) {
-        throw "GPU is mandatory, but Kubernetes did not publish at least $expectedGpuCount '$resource' resources and RuntimeClass '$runtimeClass' within ${timeout}s. Check GPU passthrough to the k3d node and the NVIDIA device plugin."
+        throw "GPU is mandatory, but Kubernetes did not publish a '$resource' resource and RuntimeClass '$runtimeClass' within ${timeout}s. Check GPU passthrough to the k3d node and the NVIDIA device plugin."
     }
     foreach ($node in $nodes.items) {
         $capacity = $node.status.allocatable.PSObject.Properties[$resource]
@@ -613,8 +563,8 @@ function Apply-TraefikConfiguration {
 }
 
 function Wait-TraefikNodePort {
-    $expectedNodePort = [int](Get-RequiredSetting "PLATFORM_KUBERNETES_INGRESS_NODE_PORT")
-    $timeout = Get-RequiredSetting "PLATFORM_KUBERNETES_ROLLOUT_TIMEOUT_SECONDS"
+    $expectedNodePort = [int]$script:installSettings.KubernetesIngressNodePort
+    $timeout = $script:installSettings.RolloutTimeoutSeconds
     $serviceJson = Invoke-Kubectl @(
         "get", "service/traefik", "-n", $script:namespace, "-o", "json"
     )
@@ -634,12 +584,12 @@ function Remove-LegacyGatewayResources {
 }
 
 function Wait-Deployment([string]$Name) {
-    $timeout = Get-RequiredSetting "PLATFORM_KUBERNETES_ROLLOUT_TIMEOUT_SECONDS"
+    $timeout = $script:installSettings.RolloutTimeoutSeconds
     Invoke-Kubectl @("rollout", "status", "deployment/$Name", "-n", $script:namespace, "--timeout=${timeout}s")
 }
 
 function Wait-StatefulSet([string]$Name) {
-    $timeout = Get-RequiredSetting "PLATFORM_KUBERNETES_ROLLOUT_TIMEOUT_SECONDS"
+    $timeout = $script:installSettings.RolloutTimeoutSeconds
     Invoke-Kubectl @("rollout", "status", "statefulset/$Name", "-n", $script:namespace, "--timeout=${timeout}s")
 }
 
@@ -681,7 +631,7 @@ function Apply-Migrations {
         }
     }
     Apply-Manifest "04-backend/migrations.yaml"
-    $timeout = Get-RequiredSetting "PLATFORM_KUBERNETES_ROLLOUT_TIMEOUT_SECONDS"
+    $timeout = $script:installSettings.RolloutTimeoutSeconds
     foreach ($name in $migrationServices) {
         Invoke-Kubectl @("wait", "--for=condition=complete", "job/$name-migration", "-n", $script:namespace, "--timeout=${timeout}s")
     }
@@ -704,7 +654,8 @@ function Start-Platform {
     Apply-Manifest "02-database/rabbitmq-pvc.yaml"
     Apply-Manifest "02-database/rabbitmq-statefulset.yaml"
     Wait-StatefulSet "rabbitmq"
-    Invoke-Kubectl @("rollout", "status", "statefulset/postgres", "-n", $script:namespace, "--timeout=$((Get-RequiredSetting 'PLATFORM_KUBERNETES_ROLLOUT_TIMEOUT_SECONDS'))s")
+    $timeout = $script:installSettings.RolloutTimeoutSeconds
+    Invoke-Kubectl @("rollout", "status", "statefulset/postgres", "-n", $script:namespace, "--timeout=${timeout}s")
     Apply-Manifest "03-model/mlflow.yaml"
     Wait-Deployment "mlflow"
     Apply-Migrations
@@ -736,17 +687,12 @@ function Start-Platform {
     foreach ($name in @("identity", "billing", "catalog", "inference", "serving", "web")) { Wait-Deployment $name }
     if (Test-DebugMode) {
         Configure-LocalHostname
-        Write-Output "Debug UI: http://$(Get-RequiredSetting 'PLATFORM_LOCAL_HOSTNAME')"
+        Write-Output "Debug UI: http://$($script:installSettings.LocalHostname)"
     }
 }
 
 function Test-DebugMode {
-    foreach ($service in @("IDENTITY", "BILLING", "CATALOG", "INFERENCE", "SERVING")) {
-        if ((Get-RequiredSetting "PLATFORM_${service}_DEBUG") -cne "true") {
-            return $false
-        }
-    }
-    return $true
+    return (Get-RequiredSetting "DEBUG") -ceq "true"
 }
 
 function Configure-LocalHostname {
@@ -779,8 +725,8 @@ function Stop-PlatformDeployments {
 }
 
 Read-Environment
-$script:namespace = Get-RequiredSetting "PLATFORM_KUBERNETES_NAMESPACE"
-$script:runtimeNamespace = Get-RequiredSetting "PLATFORM_CATALOG_KUBERNETES_RUNTIME_NAMESPACE"
+$script:namespace = $script:installSettings.Namespace
+$script:runtimeNamespace = $script:installSettings.ModelRuntimeNamespace
 Push-Location $projectRoot
 try {
     switch ($Action) {
@@ -791,7 +737,12 @@ try {
             Read-Images
             Invoke-Cluster "Up"
             $null = Invoke-Kubectl @("get", "nodes")
-            if ($script:imageMode -eq "local") { Build-Images; Import-LocalImages } else { Publish-Images }
+            if ($ImageRegistry) {
+                Publish-Images
+            } else {
+                Build-Images
+                Import-LocalImages
+            }
             Start-Platform
         }
         "Start" { Assert-StartConfiguration; Invoke-Cluster "Start"; Start-Platform }
@@ -816,18 +767,13 @@ try {
         }
         "Registry" {
             Initialize-Context
-            $localPort = Get-RequiredSetting "PLATFORM_MLFLOW_LOCAL_PORT"
-            if ($localPort -notmatch '^\d+$' -or [int]$localPort -lt 1 -or [int]$localPort -gt 65535) {
-                throw "PLATFORM_MLFLOW_LOCAL_PORT must be a valid TCP port."
-            }
+            $localPort = [uri]$script:installSettings.MlflowPublishTrackingUri
+            $localPort = $localPort.Port
             Invoke-Kubectl @("port-forward", "--address", "127.0.0.1", "service/mlflow", "${localPort}:5000", "-n", $script:namespace)
         }
         "Database" {
             Initialize-Context
-            $localPort = Get-RequiredSetting "PLATFORM_CATALOG_PUBLISH_DATABASE_PORT"
-            if ($localPort -notmatch '^\d+$' -or [int]$localPort -lt 1 -or [int]$localPort -gt 65535) {
-                throw "PLATFORM_CATALOG_PUBLISH_DATABASE_PORT must be a valid TCP port."
-            }
+            $localPort = $script:installSettings.PostgresPublishPort
             Invoke-Kubectl @("port-forward", "--address", "127.0.0.1", "service/postgres", "${localPort}:5432", "-n", $script:namespace)
         }
     }
