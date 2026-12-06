@@ -97,6 +97,8 @@ spec:
           env:
             - name: MLFLOW_AUTH_CONFIG_PATH
               value: /etc/mlflow/basic_auth.ini
+            - name: MLFLOW_SERVER_ENABLE_JOB_EXECUTION
+              value: "false"
           envFrom:
             - configMapRef:
                 name: mlflow-config
