@@ -1,7 +1,5 @@
-import json
-from collections.abc import AsyncIterator
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx
 from common.schemas.catalog import (
@@ -12,13 +10,6 @@ from common.schemas.catalog import (
 from common.schemas.credentials import (
     CredentialResolveRequest,
     CredentialResolveResponse,
-)
-from common.schemas.inference import (
-    ChatMessage,
-    ChatTaskRequest,
-    TaskAccepted,
-    TaskResult,
-    TaskStreamEvent,
 )
 from common.schemas.responses import UniformResponseSchema
 
@@ -72,48 +63,22 @@ class InferenceClient:
     def __init__(self, http: httpx.AsyncClient) -> None:
         self.http = http
 
-    async def create_task(
-        self,
-        tenant_id: UUID,
-        deployment_id: UUID,
-        messages: list[ChatMessage],
-        max_completion_tokens: int,
-        temperature: float,
-        idempotency_key: str,
-        stream: bool,
-    ) -> TaskAccepted:
-        payload = ChatTaskRequest(
-            tenant_id=tenant_id,
-            deployment_id=deployment_id,
-            messages=messages,
-            max_completion_tokens=max_completion_tokens,
-            temperature=temperature,
-            idempotency_key=idempotency_key,
-            task_id=uuid4(),
-            stream=stream,
+    async def models(self, authorization: str) -> httpx.Response:
+        return await self.http.get(
+            "/api/v1/models", headers={"Authorization": authorization}
         )
-        response = await self.http.post(
-            "/api/v1/inference/tasks", json=payload.model_dump(mode="json")
-        )
-        return _data(response, TaskAccepted)  # type: ignore[return-value]
 
-    async def result(self, task_id: UUID, tenant_id: UUID) -> TaskResult:
-        response = await self.http.get(
-            f"/api/v1/inference/tasks/{task_id}/result",
-            params={"tenant_id": str(tenant_id)},
+    async def chat_completions(
+        self, body: bytes, authorization: str, stream: bool
+    ) -> httpx.Response:
+        request = self.http.build_request(
+            "POST",
+            "/api/v1/chat/completions",
+            content=body,
+            headers={
+                "Authorization": authorization,
+                "Content-Type": "application/json",
+            },
             timeout=None,
         )
-        return _data(response, TaskResult)  # type: ignore[return-value]
-
-    async def events(
-        self, task_id: UUID, tenant_id: UUID
-    ) -> AsyncIterator[TaskStreamEvent]:
-        async with self.http.stream(
-            "GET",
-            f"/api/v1/inference/tasks/{task_id}/events",
-            params={"tenant_id": str(tenant_id)},
-        ) as response:
-            response.raise_for_status()
-            async for line in response.aiter_lines():
-                if line.startswith("data:"):
-                    yield TaskStreamEvent.model_validate(json.loads(line[5:].strip()))
+        return await self.http.send(request, stream=stream)
