@@ -7,7 +7,7 @@ spec:
     app: inference
   ports:
     - name: http
-      port: __PLATFORM_INFERENCE_PORT__
+      port: __PLATFORM_SERVICE_PORT__
       targetPort: http
 ---
 apiVersion: apps/v1
@@ -41,7 +41,7 @@ spec:
               memory: 512Mi
           ports:
             - name: http
-              containerPort: __PLATFORM_INFERENCE_PORT__
+              containerPort: __PLATFORM_SERVICE_PORT__
           envFrom:
             - configMapRef:
                 name: inference-config
