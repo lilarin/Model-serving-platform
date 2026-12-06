@@ -13,7 +13,7 @@ class DatabaseSettings(BaseSettings):
         populate_by_name=True,
     )
 
-    database_url: str = Field(alias="PLATFORM_CATALOG_DATABASE_URL")
+    database_url: str = Field(alias="DATABASE_URL")
 
     @property
     def database_config(self) -> TortoiseConfig:
