@@ -12,7 +12,7 @@ spec:
     app: catalog
   ports:
     - name: http
-      port: __PLATFORM_CATALOG_PORT__
+      port: __PLATFORM_SERVICE_PORT__
       targetPort: http
 ---
 apiVersion: apps/v1
@@ -45,7 +45,7 @@ spec:
               cpu: 200m
           ports:
             - name: http
-              containerPort: __PLATFORM_CATALOG_PORT__
+              containerPort: __PLATFORM_SERVICE_PORT__
           envFrom:
             - configMapRef:
                 name: catalog-config
