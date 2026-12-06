@@ -243,58 +243,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/tasks/{task_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Task */
-        get: operations["get_task_api_v1_tasks__task_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Tasks */
-        get: operations["list_tasks_api_v1_tasks_get"];
-        put?: never;
-        /** Create Task */
-        post: operations["create_task_api_v1_tasks_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/tasks/{task_id}/result": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Task Result */
-        get: operations["get_task_result_api_v1_tasks__task_id__result_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/tasks/try": {
         parameters: {
             query?: never;
@@ -304,110 +252,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Trial Task */
-        post: operations["create_trial_task_api_v1_tasks_try_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/audit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Audit Events */
-        get: operations["audit_events_api_v1_audit_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/usage/daily": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Daily Usage */
-        get: operations["daily_usage_api_v1_usage_daily_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/usage/models": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Usage Models */
-        get: operations["usage_models_api_v1_usage_models_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/usage/costs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Usage Costs */
-        get: operations["usage_costs_api_v1_usage_costs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/usage/requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Usage Requests */
-        get: operations["usage_requests_api_v1_usage_requests_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/usage/requests/{task_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Usage Request Detail */
-        get: operations["usage_request_detail_api_v1_usage_requests__task_id__get"];
-        put?: never;
-        post?: never;
+        /** Try Inference */
+        post: operations["try_inference_api_v1_tasks_try_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -509,6 +355,74 @@ export interface paths {
         get?: never;
         /** Update Rate */
         put: operations["update_rate_api_v1_admin_deployments__deployment_id__rate_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/usage/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daily Usage */
+        get: operations["daily_usage_api_v1_billing_usage_daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/usage/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage Models */
+        get: operations["usage_models_api_v1_billing_usage_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/usage/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage Costs */
+        get: operations["usage_costs_api_v1_billing_usage_costs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/usage/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage Requests */
+        get: operations["usage_requests_api_v1_billing_usage_requests_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1189,39 +1103,6 @@ export interface components {
              */
             request_id: string;
         };
-        /** TenantRegistered */
-        TenantRegistered: {
-            /**
-             * Contract Version
-             * @constant
-             */
-            schema_version: "v1";
-            /**
-             * Event Type
-             * @constant
-             */
-            event_type: "identity.tenant_registered.v1";
-            /**
-             * Event Id
-             * Format: uuid
-             */
-            event_id: string;
-            /**
-             * Account Id
-             * Format: uuid
-             */
-            account_id: string;
-            /**
-             * Tenant Id
-             * Format: uuid
-             */
-            tenant_id: string;
-            /**
-             * Occurred At
-             * Format: date-time
-             */
-            occurred_at: string;
-        };
         /** TenantWalletSummariesRequest */
         TenantWalletSummariesRequest: {
             /**
@@ -1873,26 +1754,6 @@ export interface components {
             /** Multimodal */
             multimodal: boolean;
         };
-        /** AuditEvent */
-        AuditEvent: {
-            /**
-             * Event Id
-             * Format: uuid
-             */
-            event_id: string;
-            /** Event Type */
-            event_type: string;
-            /**
-             * Aggregate Id
-             * Format: uuid
-             */
-            aggregate_id: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-        };
         /** ChatCompletionChoice */
         ChatCompletionChoice: {
             /**
@@ -2144,32 +2005,10 @@ export interface components {
             /** Data */
             data: components["schemas"]["OpenAIModel"][];
         };
-        /** Page[AuditEvent] */
-        Page_AuditEvent_: {
-            /** Items */
-            items: components["schemas"]["AuditEvent"][];
-            /** Page */
-            page: number;
-            /** Limit */
-            limit: number;
-            /** Total */
-            total: number;
-        };
         /** Page[TaskHistoryItem] */
         Page_TaskHistoryItem_: {
             /** Items */
             items: components["schemas"]["TaskHistoryItem"][];
-            /** Page */
-            page: number;
-            /** Limit */
-            limit: number;
-            /** Total */
-            total: number;
-        };
-        /** Page[UsageRequestDetail] */
-        Page_UsageRequestDetail_: {
-            /** Items */
-            items: components["schemas"]["UsageRequestDetail"][];
             /** Page */
             page: number;
             /** Limit */
@@ -2367,7 +2206,7 @@ export interface components {
              */
             deployment_id: string;
             /** Deployment Name */
-            deployment_name: string | null;
+            deployment_name: string;
             /** Points */
             points: components["schemas"]["UsageCostDay"][];
         };
@@ -2379,13 +2218,13 @@ export interface components {
              */
             deployment_id: string;
             /** Deployment Name */
-            deployment_name: string | null;
+            deployment_name: string;
         };
         /** UsageFailed */
         UsageFailed: {
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * State
+             * @constant
              */
             state: "failed";
             /** Code */
@@ -2401,50 +2240,16 @@ export interface components {
         /** UsageQueued */
         UsageQueued: {
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * State
+             * @constant
              */
             state: "queued";
-        };
-        /** UsageRequestDetail */
-        UsageRequestDetail: {
-            /**
-             * Task Id
-             * Format: uuid
-             */
-            task_id: string;
-            /**
-             * Deployment Id
-             * Format: uuid
-             */
-            deployment_id: string;
-            /** Deployment Name */
-            deployment_name: string | null;
-            /**
-             * Accepted At
-             * Format: date-time
-             */
-            accepted_at: string;
-            /** Input */
-            input: components["schemas"]["TextInput"] | components["schemas"]["ChatInput"];
-            /** Status */
-            status: components["schemas"]["UsageQueued"] | components["schemas"]["UsageRunning"] | components["schemas"]["UsageSucceeded"] | components["schemas"]["UsageFailed"];
-            /** Is Trial */
-            is_trial: boolean;
-            /** Charged Eur */
-            charged_eur: string;
-            /** Input Tokens */
-            input_tokens: number;
-            /** Output Tokens */
-            output_tokens: number;
-            /** Output */
-            output: string | null;
         };
         /** UsageRunning */
         UsageRunning: {
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * State
+             * @constant
              */
             state: "running";
             /** Attempt */
@@ -2455,8 +2260,8 @@ export interface components {
         /** UsageSucceeded */
         UsageSucceeded: {
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * State
+             * @constant
              */
             state: "succeeded";
             /** Output */
@@ -2554,6 +2359,45 @@ export interface components {
         AdminWalletSummariesRequest: {
             /** Tenant Ids */
             tenant_ids: string[];
+        };
+        /** Page[UsageRequest] */
+        Page_UsageRequest_: {
+            /** Items */
+            items: components["schemas"]["UsageRequest"][];
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+        };
+        /** UsageRequest */
+        UsageRequest: {
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            /**
+             * Deployment Id
+             * Format: uuid
+             */
+            deployment_id: string;
+            /** Deployment Name */
+            deployment_name: string;
+            /**
+             * Accepted At
+             * Format: date-time
+             */
+            accepted_at: string;
+            /** Status */
+            status: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Charged Eur */
+            charged_eur: string;
         };
     };
     responses: never;
@@ -3005,78 +2849,10 @@ export interface operations {
             };
         };
     };
-    get_task_api_v1_tasks__task_id__get: {
+    try_inference_api_v1_tasks_try_post: {
         parameters: {
             query?: never;
             header: {
-                authorization: string;
-            };
-            path: {
-                task_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["inference__HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_tasks_api_v1_tasks_get: {
-        parameters: {
-            query: {
-                page: number;
-                limit: number;
-            };
-            header: {
-                authorization: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_TaskHistoryItem_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["inference__HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_task_api_v1_tasks_post: {
-        parameters: {
-            query?: never;
-            header: {
-                "Idempotency-Key"?: string | null;
                 authorization: string;
             };
             path?: never;
@@ -3089,285 +2865,14 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskAccepted"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["inference__HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_task_result_api_v1_tasks__task_id__result_get: {
-        parameters: {
-            query?: never;
-            header: {
-                authorization: string;
-            };
-            path: {
-                task_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TaskResultResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["inference__HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_trial_task_api_v1_tasks_try_post: {
-        parameters: {
-            query?: never;
-            header: {
-                "Idempotency-Key"?: string | null;
-                authorization: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateTaskRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskAccepted"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["inference__HTTPValidationError"];
-                };
-            };
-        };
-    };
-    audit_events_api_v1_audit_get: {
-        parameters: {
-            query: {
-                page: number;
-                limit: number;
-            };
-            header: {
-                authorization: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_AuditEvent_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["inference__HTTPValidationError"];
-                };
-            };
-        };
-    };
-    daily_usage_api_v1_usage_daily_get: {
-        parameters: {
-            query: {
-                days: number;
-            };
-            header: {
-                authorization: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DailyUsage"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["inference__HTTPValidationError"];
-                };
-            };
-        };
-    };
-    usage_models_api_v1_usage_models_get: {
-        parameters: {
-            query?: never;
-            header: {
-                authorization: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UsageDeployment"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["inference__HTTPValidationError"];
-                };
-            };
-        };
-    };
-    usage_costs_api_v1_usage_costs_get: {
-        parameters: {
-            query: {
-                start_date: string;
-                end_date: string;
-                deployment_id?: string[] | null;
-            };
-            header: {
-                authorization: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UsageCostReport"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["inference__HTTPValidationError"];
-                };
-            };
-        };
-    };
-    usage_requests_api_v1_usage_requests_get: {
-        parameters: {
-            query: {
-                page: number;
-                limit: number;
-                start_date?: string | null;
-                end_date?: string | null;
-                deployment_id?: string[] | null;
-                q?: string | null;
-            };
-            header: {
-                authorization: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_UsageRequestDetail_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["inference__HTTPValidationError"];
-                };
-            };
-        };
-    };
-    usage_request_detail_api_v1_usage_requests__task_id__get: {
-        parameters: {
-            query?: never;
-            header: {
-                authorization: string;
-            };
-            path: {
-                task_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UsageRequestDetail"];
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -3518,6 +3023,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RateResponse"];
+                };
+            };
+        };
+    };
+    daily_usage_api_v1_billing_usage_daily_get: {
+        parameters: {
+            query: {
+                days: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyUsage"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["billing__HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_models_api_v1_billing_usage_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageDeployment"][];
+                };
+            };
+        };
+    };
+    usage_costs_api_v1_billing_usage_costs_get: {
+        parameters: {
+            query: {
+                start_date: string;
+                end_date: string;
+                deployment_id?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageCostReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["billing__HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_requests_api_v1_billing_usage_requests_get: {
+        parameters: {
+            query: {
+                page: number;
+                limit: number;
+                start_date?: string | null;
+                end_date?: string | null;
+                deployment_id?: string[] | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_UsageRequest_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["billing__HTTPValidationError"];
                 };
             };
         };
