@@ -46,7 +46,7 @@ spec:
           effect: NoSchedule
       containers:
         - name: device-plugin
-          image: nvcr.io/nvidia/k8s-device-plugin:v0.17.1
+          image: __PLATFORM_KUBERNETES_GPU_DEVICE_PLUGIN_IMAGE__
           env:
             - name: CONFIG_FILE
               value: /etc/nvidia-device-plugin/config.yaml
