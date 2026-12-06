@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference
+spec:
+  selector:
+    app: inference
+  ports:
+    - name: http
+      port: __PLATFORM_INFERENCE_PORT__
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: inference
+  template:
+    metadata:
+      labels:
+        app: inference
+      annotations:
+        checksum/config: __PLATFORM_INFERENCE_CONFIG_CHECKSUM__
+        checksum/secret: __PLATFORM_INFERENCE_SECRET_CHECKSUM__
+    spec:
+      containers:
+        - name: inference
+          image: __PLATFORM_INFERENCE_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["python", "main.py"]
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          ports:
+            - name: http
+              containerPort: __PLATFORM_INFERENCE_PORT__
+          envFrom:
+            - configMapRef:
+                name: inference-config
+            - secretRef:
+                name: inference-secrets
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10

@@ -57,23 +57,3 @@ spec:
                 name: catalog-config
             - secretRef:
                 name: catalog-secrets
----
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: inference-migration
-spec:
-  backoffLimit: 2
-  template:
-    spec:
-      restartPolicy: OnFailure
-      containers:
-        - name: migration
-          image: __PLATFORM_INFERENCE_IMAGE__
-          imagePullPolicy: IfNotPresent
-          command: ["python", "-m", "tortoise", "-c", "app.migration_config.TORTOISE_ORM", "migrate", "inference"]
-          envFrom:
-            - configMapRef:
-                name: inference-config
-            - secretRef:
-                name: inference-secrets
