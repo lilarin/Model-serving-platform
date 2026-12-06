@@ -1,3 +1,8 @@
+[CmdletBinding()]
+param(
+    [switch]$ReplacePortProxy
+)
+
 $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -49,15 +54,18 @@ $proxyKey = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey(
 $listener = "127.0.0.1/80"
 $target = if ($null -eq $proxyKey) { $null } else { $proxyKey.GetValue($listener) }
 if ($null -ne $proxyKey) { $proxyKey.Dispose() }
-if ($target -and $target -ne "127.0.0.1/$ingressPort") {
-    throw "127.0.0.1:80 already forwards to a different target: $target. Remove that portproxy entry before changing the ingress NodePort."
+$desiredTarget = "127.0.0.1/$ingressPort"
+if ($target -and $target -ne $desiredTarget -and -not $ReplacePortProxy) {
+    throw "127.0.0.1:80 already forwards to '$target'. Rerun with -ReplacePortProxy to point it at the configured Ingress NodePort."
+}
+if ($target -ne $desiredTarget) {
+    $ipHelper = Get-Service iphlpsvc
 }
 if (-not $target) {
     $listenerInUse = Get-NetTCPConnection -State Listen -LocalPort 80 -ErrorAction SilentlyContinue
     if ($listenerInUse) {
         throw "Port 80 is already in use; the local hostname proxy was not changed."
     }
-    $ipHelper = Get-Service iphlpsvc
 }
 
 if (-not $existing) {
@@ -70,8 +78,14 @@ if (-not $existing) {
     )
 }
 
-if (-not $target) {
+if ($target -ne $desiredTarget) {
     if ($ipHelper.Status -ne "Running") { Start-Service iphlpsvc }
+    if ($target) {
+        netsh interface portproxy delete v4tov4 listenaddress=127.0.0.1 listenport=80 protocol=tcp | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not replace the existing local port 80 forwarding rule."
+        }
+    }
     netsh interface portproxy add v4tov4 listenaddress=127.0.0.1 listenport=80 connectaddress=127.0.0.1 connectport=$ingressPort protocol=tcp | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "Could not forward local port 80 to ingress port $ingressPort."
@@ -82,4 +96,4 @@ ipconfig /flushdns | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw "Could not flush the Windows DNS cache."
 }
-Write-Output "Local address: http://${hostname} (Docker Desktop Kubernetes NodePort $ingressPort)"
+Write-Output "Local address: http://${hostname} (Kubernetes Ingress NodePort $ingressPort)"
