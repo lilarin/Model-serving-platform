@@ -8,18 +8,12 @@ data:
     version: v1
     flags:
       migStrategy: none
-      failOnInitError: false
+      failOnInitError: true
       nvidiaDriverRoot: /
       plugin:
         passDeviceSpecs: false
         deviceListStrategy: envvar
         deviceIDStrategy: uuid
-    sharing:
-      timeSlicing:
-        failRequestsGreaterThanOne: true
-        resources:
-          - name: __PLATFORM_CATALOG_KUBERNETES_GPU_RESOURCE_NAME__
-            replicas: __PLATFORM_GPU_SHARING_REPLICAS__
 ---
 apiVersion: apps/v1
 kind: DaemonSet
@@ -35,7 +29,6 @@ spec:
       labels:
         app: platform-nvidia-device-plugin
       annotations:
-        platform.io/gpu-sharing-config: "__PLATFORM_GPU_SHARING_REPLICAS__"
         checksum/config: __PLATFORM_DEVICE_PLUGIN_CONFIG_CHECKSUM__
     spec:
       runtimeClassName: __PLATFORM_CATALOG_KUBERNETES_GPU_RUNTIME_CLASS__
