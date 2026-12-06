@@ -60,7 +60,7 @@ flowchart LR
     Ingress --> Inference
 ```
 
-Serving proxies OpenAI-compatible requests to Inference, including streamed SSE responses. Inference sends each request through RabbitMQ and uses a temporary reply queue for the synchronous result or SSE deltas. The worker calls the model runtime and asks Billing to reserve, settle, or release usage. Billing stores usage metadata and token counts, not prompts or generated output. Inference does not persist tasks, prompts, or results. The platform does not use Redis; RabbitMQ handles request/reply messaging and domain events. The web console uses the platform APIs for account and administrative workflows.
+Serving proxies OpenAI-compatible requests to Inference, including streamed SSE responses. Inference publishes each request payload to RabbitMQ as a persistent message. RabbitMQ carries it through durable request, retry, and dead-letter queues; the payload can remain in the broker while awaiting processing or acknowledgement. The reply queue is temporary and carries the synchronous result or SSE deltas. PostgreSQL stores billing metadata and token counts, not prompts or generated output. The platform does not use Redis; RabbitMQ handles request/reply messaging and domain events. The web console uses the platform APIs for account and administrative workflows.
 
 ## Technology
 

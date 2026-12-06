@@ -1,11 +1,13 @@
 # Inference
 
 Inference validates requests and resolves the deployment through Catalog, then
-sends work to its RabbitMQ consumer. A temporary reply queue carries the
-synchronous result or streamed SSE deltas back to the request. The consumer calls
-the selected model runtime and uses Billing reserve, settle, and release
-operations. Billing stores usage metadata and token counts; prompts and generated
-output are not persisted. Inference has no task database or Redis dependency.
+publishes the request payload to RabbitMQ as a persistent message. Durable
+request, retry, and dead-letter queues carry the message; its payload can remain
+in the broker while awaiting processing or acknowledgement. A temporary reply
+queue carries the synchronous result or streamed SSE deltas back to the request.
+The consumer calls the selected model runtime and uses Billing reserve, settle,
+and release operations. PostgreSQL stores usage metadata and token counts, not
+prompts or generated output. Inference has no task database or Redis dependency.
 
 ## HTTP routes
 
@@ -22,11 +24,14 @@ model list.
 
 ## Runtime configuration
 
-Settings load the repository-root `.env` and process environment. RabbitMQ URL,
-internal credential, HTTP host/port, debug mode, CORS origins, and request
-timeouts come from deployment configuration. Inference uses RabbitMQ request
-messages and temporary reply queues. The API lifespan starts and stops the
-consumer; RabbitMQ redelivers messages when processing fails. Redis is not used
+Settings load the repository-root `.env` and process environment. The required
+environment settings are `RABBITMQ_URL`, `INTERNAL_AUTH_SECRET`,
+`INFERENCE_HOST`, and the shared `DEBUG` flag. The listener port and request,
+retry, and attempt limits use application defaults unless overridden in the
+process environment. CORS is permissive only when `DEBUG=true`; it has no
+separate origins setting. The API lifespan starts and stops the consumer.
+Unacknowledged requests may be retried and eventually routed to the durable
+dead-letter queue according to the configured retry policy. Redis is not used
 for inference. Start the service with `python main.py`.
 
 ## Migrations
