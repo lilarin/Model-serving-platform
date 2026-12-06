@@ -31,7 +31,7 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
 app = FastAPI(
     title="Platform Inference",
     version="1.0.0",
-    debug=False,
+    debug=settings.debug,
     lifespan=lifespan,
     docs_url="/docs" if settings.debug else None,
     redoc_url="/redoc" if settings.debug else None,
@@ -50,7 +50,7 @@ async def root() -> Response:
 
 app = CORSMiddleware(
     app=app,
-    allow_origins=settings.cors_origins,
+    allow_origins=["*"] if settings.debug else [],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
