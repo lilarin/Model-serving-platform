@@ -1,7 +1,6 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from datetime import UTC, datetime
 
 import aio_pika
 from aio_pika import ExchangeType
@@ -11,27 +10,68 @@ from aio_pika.abc import (
     AbstractIncomingMessage,
     AbstractRobustConnection,
 )
-from common.enums.billing import ReservationOperation, ReservationReleaseReason
 from common.enums.messaging import EXCHANGE_NAME, INFERENCE_REQUESTS_QUEUE
 from common.integrations.rabbitmq import declare_retryable_queue, retry_or_dead_letter
-from common.schemas.billing import (
-    BillableReserveRequest,
-    BillingReleaseRequest,
-    BillingSettleRequest,
-    ReservationRejected,
-    TrialReserveRequest,
-)
+from common.schemas.inference_messages import InferenceReply, InferenceRequest
 
 from src.integrations.runtime import RuntimeClient
 from src.integrations.service_clients import BillingClient
-from src.schemas.request import InferenceReply, InferenceRequest
-from src.schemas.streaming import StreamCompleted, StreamDelta
-from src.schemas.tasks import ChatInput
+from src.tasks.execution import execute
 
 logger = logging.getLogger(__name__)
 
 
-async def reply(
+async def handle(
+    channel: AbstractChannel,
+    message: AbstractIncomingMessage,
+    runtime: RuntimeClient,
+    billing: BillingClient,
+    dead_exchange: AbstractExchange,
+    max_attempts: int,
+) -> None:
+    try:
+        request = InferenceRequest.model_validate_json(message.body)
+        await _deliver_replies(channel, message, execute(request, runtime, billing))
+    except Exception:
+        logger.exception("Inference request failed before completion")
+        await retry_or_dead_letter(
+            message,
+            INFERENCE_REQUESTS_QUEUE,
+            dead_exchange,
+            max_attempts,
+        )
+    else:
+        await message.ack()
+
+
+async def _deliver_replies(
+    channel: AbstractChannel,
+    message: AbstractIncomingMessage,
+    replies: AsyncIterator[InferenceReply],
+) -> None:
+    try:
+        try:
+            reply = await anext(replies)
+        except StopAsyncIteration:
+            return
+        while True:
+            try:
+                await _reply(channel, message, reply)
+            except Exception as error:
+                try:
+                    reply = await replies.athrow(error)
+                except StopAsyncIteration:
+                    return
+            else:
+                try:
+                    reply = await anext(replies)
+                except StopAsyncIteration:
+                    return
+    finally:
+        await replies.aclose()
+
+
+async def _reply(
     channel: AbstractChannel,
     message: AbstractIncomingMessage,
     payload: InferenceReply,
@@ -45,134 +85,6 @@ async def reply(
         ),
         routing_key=message.reply_to,
     )
-
-
-async def process(
-    channel: AbstractChannel,
-    message: AbstractIncomingMessage,
-    runtime: RuntimeClient,
-    billing: BillingClient,
-) -> None:
-    request = InferenceRequest.model_validate_json(message.body)
-    if request.operation == ReservationOperation.TRIAL:
-        reservation_request = TrialReserveRequest(
-            schema_version="v1",
-            operation=ReservationOperation.TRIAL,
-            task_id=request.task_id,
-            tenant_id=request.tenant_id,
-            deployment_id=request.deployment_id,
-            deployment_name=request.deployment_name,
-            accepted_at=request.accepted_at,
-            input_tokens=request.input_tokens,
-        )
-    else:
-        reservation_request = BillableReserveRequest(
-            schema_version="v1",
-            operation=ReservationOperation.BILLABLE,
-            task_id=request.task_id,
-            tenant_id=request.tenant_id,
-            deployment_id=request.deployment_id,
-            deployment_name=request.deployment_name,
-            accepted_at=request.accepted_at,
-            input_tokens=request.input_tokens,
-            max_output_tokens=request.generation.max_output_tokens,
-        )
-    reservation = await billing.reserve(reservation_request)
-    if isinstance(reservation, ReservationRejected):
-        await reply(
-            channel,
-            message,
-            InferenceReply(
-                kind="error",
-                code=reservation.reason.value,
-                message=reservation.reason.value,
-            ),
-        )
-        return
-    snapshot = request.snapshot.model_dump(mode="json")
-    input_data = request.input.model_dump(mode="json")
-    generation = request.generation.model_dump()
-    try:
-        if isinstance(request.input, ChatInput) and request.input.stream:
-            usage: StreamCompleted | None = None
-            async for event in runtime.stream_generate(
-                snapshot, input_data, generation
-            ):
-                if isinstance(event, StreamDelta):
-                    await reply(
-                        channel,
-                        message,
-                        InferenceReply(kind="delta", content=event.content),
-                    )
-                else:
-                    usage = event
-            if usage is None:
-                raise RuntimeError("runtime did not return final usage")
-            output = None
-            input_tokens, output_tokens = usage.input_tokens, usage.output_tokens
-        else:
-            output, input_tokens, output_tokens = await runtime.generate(
-                snapshot, input_data, generation
-            )
-        completed_at = datetime.now(UTC)
-        await billing.settle(
-            BillingSettleRequest(
-                schema_version="v1",
-                task_id=request.task_id,
-                tenant_id=request.tenant_id,
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                completed_at=completed_at,
-            )
-        )
-        await reply(
-            channel,
-            message,
-            InferenceReply(
-                kind="completed",
-                output=output,
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                completed_at=completed_at,
-            ),
-        )
-    except Exception as error:
-        await billing.release(
-            BillingReleaseRequest(
-                schema_version="v1",
-                task_id=request.task_id,
-                tenant_id=request.tenant_id,
-                reason=ReservationReleaseReason.TASK_FAILED,
-                completed_at=datetime.now(UTC),
-            )
-        )
-        await reply(
-            channel,
-            message,
-            InferenceReply(kind="error", code="inference_failed", message=str(error)),
-        )
-
-
-async def handle(
-    channel: AbstractChannel,
-    message: AbstractIncomingMessage,
-    runtime: RuntimeClient,
-    billing: BillingClient,
-    dead_exchange: AbstractExchange,
-    max_attempts: int,
-) -> None:
-    try:
-        await process(channel, message, runtime, billing)
-    except Exception:
-        logger.exception("Inference request failed before completion")
-        await retry_or_dead_letter(
-            message,
-            INFERENCE_REQUESTS_QUEUE,
-            dead_exchange,
-            max_attempts,
-        )
-    else:
-        await message.ack()
 
 
 @asynccontextmanager
