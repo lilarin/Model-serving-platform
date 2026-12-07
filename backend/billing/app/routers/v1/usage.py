@@ -94,7 +94,7 @@ async def usage_requests(
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return Page(
-        items=[UsageRequest.model_validate(item) for item in items],
+        items=[UsageRequest.model_validate(item, from_attributes=True) for item in items],
         page=page,
         limit=limit,
         total=total,

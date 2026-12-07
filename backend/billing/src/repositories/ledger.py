@@ -7,9 +7,10 @@ from common.schemas.billing import (
     BillingReserveRequest,
     BillingSettleRequest,
 )
+from tortoise.expressions import Q
 from tortoise.queryset import QuerySet
 
-from models.billing import LedgerModel
+from models.billing import LedgerModel, ReservationModel
 from src.dataclasses.billing import BillingLedgerEntry
 from src.enums.ledger import LedgerKind
 
@@ -26,8 +27,9 @@ class BillingLedgerRepository:
     async def list(
         self, tenant_id: UUID, offset: int, limit: int, expenses_only: bool
     ) -> list[BillingLedgerEntry]:
+        query = await self._query(tenant_id, expenses_only)
         rows = (
-            await self._query(tenant_id, expenses_only)
+            await query
             .order_by("-created_at", "-id")
             .offset(offset)
             .limit(limit)
@@ -35,7 +37,7 @@ class BillingLedgerRepository:
         return [self._snapshot(row) for row in rows]
 
     async def count(self, tenant_id: UUID, expenses_only: bool) -> int:
-        return await self._query(tenant_id, expenses_only).count()
+        return await (await self._query(tenant_id, expenses_only)).count()
 
     async def add_reservation(
         self,
@@ -64,7 +66,6 @@ class BillingLedgerRepository:
         task_id: UUID,
         tenant_id: UUID,
         amount: Decimal,
-        trial: bool,
         created_at: datetime,
     ) -> None:
         await LedgerModel.create(
@@ -72,8 +73,8 @@ class BillingLedgerRepository:
             task_id=task_id,
             kind=LedgerKind.RELEASE,
             amount_eur=amount,
-            available_delta_eur=amount if not trial else Decimal(0),
-            reserved_delta_eur=-amount if not trial else Decimal(0),
+            available_delta_eur=amount,
+            reserved_delta_eur=-amount,
             input_tokens=0,
             output_tokens=0,
             created_at=created_at,
@@ -85,7 +86,6 @@ class BillingLedgerRepository:
         amount: Decimal,
         reserved_eur: Decimal,
         released_eur: Decimal,
-        trial: bool,
         created_at: datetime,
     ) -> None:
         await LedgerModel.create(
@@ -94,7 +94,7 @@ class BillingLedgerRepository:
             kind=LedgerKind.SETTLEMENT,
             amount_eur=amount,
             available_delta_eur=released_eur,
-            reserved_delta_eur=-reserved_eur if not trial else Decimal(0),
+            reserved_delta_eur=-reserved_eur,
             input_tokens=request.input_tokens,
             output_tokens=request.output_tokens,
             created_at=created_at,
@@ -115,8 +115,17 @@ class BillingLedgerRepository:
             created_at=created_at,
         )
 
-    def _query(self, tenant_id: UUID, expenses_only: bool) -> QuerySet[LedgerModel]:
+    async def _query(
+        self, tenant_id: UUID, expenses_only: bool
+    ) -> QuerySet[LedgerModel]:
+        trial_task_ids = await ReservationModel.filter(
+            tenant_id=tenant_id, trial=True
+        ).values_list("task_id", flat=True)
         query = LedgerModel.filter(tenant_id=tenant_id)
+        if trial_task_ids:
+            query = query.filter(
+                Q(task_id__isnull=True) | ~Q(task_id__in=trial_task_ids)
+            )
         if expenses_only:
             query = query.filter(kind=LedgerKind.SETTLEMENT)
         return query

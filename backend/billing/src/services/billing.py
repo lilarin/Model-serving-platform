@@ -151,8 +151,12 @@ class BillingService:
             if reservation is None or reservation.tenant_id != request.tenant_id:
                 raise ReservationNotFound("reservation not found")
             if reservation.terminal_kind == TerminalKind.SETTLED:
-                entry = await persistence.ledger.terminal_entry(
-                    request.task_id, request.tenant_id, LedgerKind.SETTLEMENT
+                entry = (
+                    await persistence.usage.get(request.task_id, request.tenant_id)
+                    if reservation.trial
+                    else await persistence.ledger.terminal_entry(
+                        request.task_id, request.tenant_id, LedgerKind.SETTLEMENT
+                    )
                 )
                 if (
                     entry is None
@@ -234,7 +238,10 @@ class BillingService:
         end = datetime.now(UTC)
         first_day = end.date() - timedelta(days=days - 1)
         rows = await self._unit_of_work.usage.rows(
-            tenant_id, datetime.combine(first_day, time.min, UTC), end
+            tenant_id,
+            datetime.combine(first_day, time.min, UTC),
+            end,
+            include_trials=True,
         )
         daily: dict[date, dict[str, object]] = {}
         for row in rows:
@@ -377,13 +384,13 @@ class BillingService:
             now,
             reservation.trial,
         )
-        await persistence.ledger.add_release(
-            request.task_id,
-            request.tenant_id,
-            reservation.reserved_eur,
-            reservation.trial,
-            now,
-        )
+        if not reservation.trial:
+            await persistence.ledger.add_release(
+                request.task_id,
+                request.tenant_id,
+                reservation.reserved_eur,
+                now,
+            )
         return BillingReleaseResponse(
             schema_version="v1",
             task_id=request.task_id,
@@ -410,7 +417,7 @@ class BillingService:
                 charged_eur=reservation.charged_eur,
                 released_eur=Decimal(0),
             )
-        if (
+        if not reservation.trial and (
             request.input_tokens > reservation.input_tokens
             or request.output_tokens > reservation.max_output_tokens
         ):
@@ -441,14 +448,14 @@ class BillingService:
             now,
             reservation.trial,
         )
-        await persistence.ledger.add_settlement(
-            request,
-            charged_eur,
-            reservation.reserved_eur,
-            released_eur,
-            reservation.trial,
-            now,
-        )
+        if not reservation.trial:
+            await persistence.ledger.add_settlement(
+                request,
+                charged_eur,
+                reservation.reserved_eur,
+                released_eur,
+                now,
+            )
         await persistence.usage.settle(
             request.task_id,
             request.tenant_id,

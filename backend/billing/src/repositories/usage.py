@@ -9,6 +9,10 @@ from src.dataclasses.usage import BillingUsageRequest
 
 
 class BillingUsageRepository:
+    async def get(self, task_id: UUID, tenant_id: UUID) -> BillingUsageRequest | None:
+        row = await UsageRequestModel.get_or_none(task_id=task_id, tenant_id=tenant_id)
+        return self._snapshot(row) if row is not None else None
+
     async def create(
         self,
         task_id: UUID,
@@ -63,8 +67,11 @@ class BillingUsageRepository:
         end: datetime | None = None,
         deployment_ids: list[UUID] | None = None,
         search: str | None = None,
+        include_trials: bool = False,
     ) -> list[BillingUsageRequest]:
         query = UsageRequestModel.filter(tenant_id=tenant_id)
+        if not include_trials:
+            query = query.filter(trial=False)
         if start is not None:
             query = query.filter(accepted_at__gte=start)
         if end is not None:
@@ -78,7 +85,7 @@ class BillingUsageRepository:
 
     async def models(self, tenant_id: UUID) -> list[tuple[UUID, str]]:
         rows = (
-            await UsageRequestModel.filter(tenant_id=tenant_id)
+            await UsageRequestModel.filter(tenant_id=tenant_id, trial=False)
             .distinct()
             .values_list("deployment_id", "deployment_name")
         )
@@ -94,7 +101,7 @@ class BillingUsageRepository:
         deployment_ids: list[UUID],
         search: str | None,
     ) -> tuple[list[BillingUsageRequest], int]:
-        query = UsageRequestModel.filter(tenant_id=tenant_id)
+        query = UsageRequestModel.filter(tenant_id=tenant_id, trial=False)
         if start is not None:
             query = query.filter(accepted_at__gte=start)
         if end is not None:
