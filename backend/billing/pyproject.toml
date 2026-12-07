@@ -11,6 +11,8 @@ dependencies = [
     "tortoise-orm[asyncpg]>=1.1,<1.2",
     "tzdata; sys_platform == 'win32'",
     "uvicorn[standard]>=0.34,<1",
+    "fastapi-cache2>=0.2.2,<1",
+    "redis>=5,<7",
 ]
 
 [dependency-groups]
