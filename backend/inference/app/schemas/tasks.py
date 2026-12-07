@@ -1,8 +1,7 @@
 from uuid import UUID
 
+from common.schemas.inference_tasks import AdapterSelection, GenerationParameters, TaskInput
 from pydantic import BaseModel, ConfigDict
-
-from src.schemas.tasks import AdapterSelection, GenerationParameters, TaskInput
 
 
 class CreateTaskRequest(BaseModel):
