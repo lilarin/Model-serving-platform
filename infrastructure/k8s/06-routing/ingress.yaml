@@ -2,6 +2,8 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: platform
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: web-rate-limit@file
 spec:
   ingressClassName: traefik
   rules:
@@ -126,13 +128,6 @@ spec:
                 name: inference
                 port:
                   name: http
-          - path: /v1/
-            pathType: Prefix
-            backend:
-              service:
-                name: serving
-                port:
-                  name: http
           - path: /
             pathType: Prefix
             backend:
@@ -144,9 +139,29 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
+  name: platform-serving
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: serving-rate-limit@file
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /v1/
+            pathType: Prefix
+            backend:
+              service:
+                name: serving
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
   name: platform-deployment-price
   annotations:
     traefik.ingress.kubernetes.io/router.pathmatcher: PathRegexp
+    traefik.ingress.kubernetes.io/router.middlewares: web-rate-limit@file
 spec:
   ingressClassName: traefik
   rules:
