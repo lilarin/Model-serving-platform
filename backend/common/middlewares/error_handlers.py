@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 logger = logging.getLogger("uvicorn.error")
 
 
-def _error_response(
+def uniform_error_response(
     status_code: int,
     error: str,
     headers: Mapping[str, str] | None = None,
@@ -28,13 +28,15 @@ def install_error_handlers(application: FastAPI) -> None:
     async def http_error(
         request: Request, error: StarletteHTTPException
     ) -> JSONResponse:
-        return _error_response(error.status_code, str(error.detail), error.headers)
+        return uniform_error_response(
+            error.status_code, str(error.detail), error.headers
+        )
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(
         request: Request, error: RequestValidationError
     ) -> JSONResponse:
-        return _error_response(
+        return uniform_error_response(
             status.HTTP_422_UNPROCESSABLE_ENTITY, "Request validation failed"
         )
 
@@ -44,6 +46,6 @@ def install_error_handlers(application: FastAPI) -> None:
             "Unhandled service error",
             exc_info=(type(error), error, error.__traceback__),
         )
-        return _error_response(
+        return uniform_error_response(
             status.HTTP_500_INTERNAL_SERVER_ERROR, "Internal server error"
         )

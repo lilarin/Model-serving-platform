@@ -4,6 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from common.enums.runtime import AdapterSupport, RuntimeReadiness
+from common.schemas.catalog import DeploymentCapabilities
 from common.schemas.base import VersionedSchema
 
 
@@ -35,6 +36,11 @@ class DeploymentInferenceSnapshot(VersionedSchema):
     max_temperature: float = Field(ge=0)
     streaming: bool
     adapter_support: AdapterSupport
+
+
+class DeploymentInferenceContext(VersionedSchema):
+    snapshot: DeploymentInferenceSnapshot
+    capabilities: DeploymentCapabilities
 
 
 class TokenizationMessage(BaseModel):
