@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -17,14 +16,7 @@ settings = get_settings()
 async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     async with open_runtime(settings) as runtime:
         application.state.runtime = runtime
-        async with asyncio.TaskGroup() as task_group:
-            reconciliation = task_group.create_task(
-                runtime.model_runtime_controller.reconcile_loop()
-            )
-            try:
-                yield
-            finally:
-                reconciliation.cancel()
+        yield
 
 
 app = FastAPI(
