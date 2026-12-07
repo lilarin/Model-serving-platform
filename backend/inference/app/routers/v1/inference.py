@@ -54,6 +54,20 @@ async def try_inference(
         input_tokens = await runtime.catalog.tokenize(
             snapshot.deployment_revision_id, body.input.tokenization_messages
         )
+        available_output_tokens = snapshot.max_output_tokens - input_tokens
+        if available_output_tokens < 1:
+            raise HTTPException(
+                status_code=422,
+                detail="input leaves no room for model output",
+            )
+        generation = body.generation.model_copy(
+            update={
+                "max_output_tokens": min(
+                    body.generation.max_output_tokens,
+                    available_output_tokens,
+                )
+            }
+        )
     except InferenceLimitExceeded as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except HTTPException:
@@ -71,7 +85,7 @@ async def try_inference(
         tenant,
         snapshot,
         body.input,
-        body.generation,
+        generation,
         input_tokens,
         ReservationOperation.TRIAL,
     )

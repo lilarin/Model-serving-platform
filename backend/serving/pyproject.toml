@@ -6,6 +6,7 @@ dependencies = [
   "aio-pika>=9.5,<10",
   "fastapi>=0.115,<1",
   "httpx>=0.28,<1",
+  "prometheus-fastapi-instrumentator>=8.1,<9",
   "pydantic>=2.10,<3",
   "pydantic-settings>=2.7,<3",
   "redis>=5,<7",

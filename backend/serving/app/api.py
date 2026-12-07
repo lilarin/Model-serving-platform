@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from common.middlewares.rate_limit import install_rate_limit
+from common.middlewares.metrics import install_metrics
 from fastapi import FastAPI, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -121,6 +122,7 @@ async def upstream_error_handler(
 
 
 install_rate_limit(app, openai_rate_limit_response)
+install_metrics(app)
 
 
 app.include_router(router)

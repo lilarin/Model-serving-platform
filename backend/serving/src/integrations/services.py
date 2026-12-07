@@ -3,6 +3,8 @@ from uuid import UUID
 
 import httpx
 from common.schemas.catalog import (
+    DeploymentDirectoryResponse,
+    DeploymentReference,
     DeploymentRate,
 )
 from common.schemas.credentials import (
@@ -42,6 +44,15 @@ class IdentityClient:
 class CatalogClient:
     def __init__(self, http: httpx.AsyncClient) -> None:
         self.http = http
+
+    async def deployments(self, tenant_id: UUID) -> list[DeploymentReference]:
+        response = await self.http.get(
+            f"/api/v1/deployments/directory/tenants/{tenant_id}"
+        )
+        directory: DeploymentDirectoryResponse = _data(
+            response, DeploymentDirectoryResponse
+        )
+        return directory.deployments
 
     async def inference_context(
         self, tenant_id: UUID, deployment_name: str
