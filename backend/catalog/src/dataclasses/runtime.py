@@ -23,3 +23,5 @@ class RuntimeDeploymentStatus:
     ready: bool
     serving: bool
     failure: str | None
+    ready_replicas: int
+    available_replicas: int

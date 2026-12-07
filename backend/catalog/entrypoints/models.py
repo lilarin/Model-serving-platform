@@ -185,7 +185,7 @@ async def list_models() -> None:
     await Tortoise.init(config=database_config(database_url))
     try:
         async with PostgresModelLifecycleUnitOfWork().transaction() as repository:
-            models = await repository.list()
+            models = await repository.list_deployments()
         print(json.dumps([asdict(model) for model in models], indent=2, default=str))
     finally:
         await Tortoise.close_connections()

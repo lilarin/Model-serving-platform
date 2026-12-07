@@ -38,7 +38,8 @@ class AdminModelRuntimeView:
     deployment_revision_id: UUID
     enabled: bool
     replicas: int
-    gpu_memory_gib: Decimal
+    available_replicas: int
+    gpu_memory_gib: Decimal | None
     rollout_gpu_memory_gib: Decimal | None
     state: ModelRuntimeState
     error_message: str
@@ -46,5 +47,7 @@ class AdminModelRuntimeView:
 
 @dataclass(frozen=True)
 class AdminModelRuntimesView:
-    gpu_memory: GpuMemory
+    gpu_memory: GpuMemory | None
+    gpu_memory_error: str | None
+    gpu_memory_refreshing: bool
     deployments: list[AdminModelRuntimeView]

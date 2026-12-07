@@ -20,7 +20,7 @@ class PostgresModelLifecycleRepository:
     def __init__(self, connection: BaseDBAsyncClient) -> None:
         self._connection = connection
 
-    async def list(self) -> list[LocalModelDeployment]:
+    async def list_deployments(self) -> list[LocalModelDeployment]:
         deployments = await DeploymentModel.all().using_db(self._connection).order_by(
             "name", "id"
         )

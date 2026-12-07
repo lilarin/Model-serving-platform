@@ -9,7 +9,6 @@ class KubernetesRuntimeSettings:
     model_runtime_port: int
     gpu_memory_refresh_seconds: float
     kubernetes_gpu_resource_name: str
-    kubernetes_gpu_count: int
     kubernetes_gpu_runtime_class: str
     vllm_image: str
     mlflow_image: str

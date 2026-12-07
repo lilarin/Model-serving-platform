@@ -100,7 +100,7 @@ class PostgresCatalogRepository:
             ),
             generation_defaults=GenerationDefaults(
                 max_output_tokens=revision.max_output_tokens,
-                temperature=revision.max_temperature,
+                temperature=revision.max_temperature / 2,
             ),
             capabilities=DeploymentCapabilities.model_validate(revision.capabilities),
             adapter_support=AdapterKind(revision.adapter_support),

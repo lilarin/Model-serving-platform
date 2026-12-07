@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from dataclasses import replace
 from decimal import Decimal
 from uuid import UUID
 
@@ -123,7 +124,7 @@ class ModelRuntimeController:
                 )
                 continue
             assert memory is not None
-            instance: ModelRuntimeInstance | None = None
+            instance: ModelRuntimeInstance | None = listed_instance
             try:
                 await self._memory_bytes(revision_id, memory.total_bytes)
                 spec = await self._repository.spec(revision_id)
@@ -135,6 +136,14 @@ class ModelRuntimeController:
                 deployment = await self._runtime.deployment_status(
                     instance.runtime_name, instance.replicas
                 )
+                if deployment.failure:
+                    await self._reconcile_failure(
+                        instance,
+                        deployment.failure,
+                        deployment.serving,
+                        memory.total_bytes,
+                    )
+                    continue
                 ready = deployment.ready and await self._tokenizer.is_model_ready(
                     instance.endpoint, spec.model_identifier
                 )
@@ -143,20 +152,13 @@ class ModelRuntimeController:
                 )
                 state = (
                     ModelRuntimeState.READY
-                    if ready or serving
-                    else ModelRuntimeState.FAILED
-                    if deployment.failure
+                    if ready
                     else ModelRuntimeState.STARTING
                 )
                 message = (
-                    deployment.failure
-                    if deployment.failure and serving
-                    else (
-                        "Replacement replicas are starting; "
-                        "current replicas remain active"
-                    )
-                    if serving and not ready
-                    else deployment.failure or ""
+                    "Replacement replicas are starting; current replicas remain active"
+                    if serving and not ready and not instance.error_message
+                    else ""
                 )
                 await self._reconcile_state(
                     revision_id,
@@ -171,9 +173,7 @@ class ModelRuntimeController:
                 await self._reconcile_state(
                     revision_id,
                     True,
-                    listed_instance.state
-                    if listed_instance.state is ModelRuntimeState.READY
-                    else ModelRuntimeState.FAILED,
+                    ModelRuntimeState.FAILED,
                     f"{type(error).__name__}: {error}",
                     expected_instance=instance,
                 )
@@ -192,7 +192,10 @@ class ModelRuntimeController:
             if not self._runtime.is_not_found(error):
                 logger.exception("Could not scale down disabled model runtime")
                 await self._reconcile_state(
-                    revision_id, False, ModelRuntimeState.FAILED, str(error)
+                    revision_id,
+                    False,
+                    ModelRuntimeState.FAILED,
+                    listed_instance.error_message or str(error),
                 )
                 return
         try:
@@ -201,16 +204,36 @@ class ModelRuntimeController:
             if not self._runtime.is_not_found(error):
                 logger.exception("Could not wait for disabled model runtime")
                 await self._reconcile_state(
-                    revision_id, False, ModelRuntimeState.FAILED, str(error)
+                    revision_id,
+                    False,
+                    ModelRuntimeState.FAILED,
+                    listed_instance.error_message or str(error),
                 )
                 return
         await self._reconcile_state(
             revision_id,
             False,
             ModelRuntimeState.DISABLED,
-            "",
+            None,
             finish_rollout=True,
         )
+
+    async def _reconcile_failure(
+        self,
+        instance: ModelRuntimeInstance,
+        error_message: str,
+        serving: bool,
+        gpu_total_bytes: int,
+    ) -> None:
+        async with self._unit_of_work.transaction() as repository:
+            await repository.reconcile_failure(
+                instance.deployment_revision_id,
+                error_message,
+                instance.replicas,
+                instance.gpu_memory_utilization,
+                serving,
+                gpu_total_bytes,
+            )
 
     async def _reconcile_state(
         self,
@@ -246,14 +269,36 @@ class ModelRuntimeController:
         return await self._runtime.gpu_memory()
 
     async def admin_runtimes(self) -> AdminModelRuntimesView:
-        memory = await self._runtime.gpu_memory()
+        memory, memory_error, memory_refreshing = self._runtime.gpu_memory_snapshot()
         deployments = await self._repository.admin_instances(
             self._model_runtime_replicas,
             self._model_runtime_max_surge,
             self._model_runtime_gpu_memory_gib,
-            memory.total_bytes,
+            memory.total_bytes if memory is not None else None,
         )
-        return AdminModelRuntimesView(gpu_memory=memory, deployments=deployments)
+        for index, deployment in enumerate(deployments):
+            runtime_name, _, _ = self._runtime.resource_names(
+                deployment.deployment_revision_id
+            )
+            try:
+                status = await self._runtime.deployment_status(
+                    runtime_name, deployment.replicas
+                )
+            except self._runtime.api_error_types as error:
+                if not self._runtime.is_not_found(error):
+                    raise
+                available_replicas = 0
+            else:
+                available_replicas = status.available_replicas
+            deployments[index] = replace(
+                deployment, available_replicas=available_replicas
+            )
+        return AdminModelRuntimesView(
+            gpu_memory=memory,
+            gpu_memory_error=memory_error,
+            gpu_memory_refreshing=memory_refreshing,
+            deployments=deployments,
+        )
 
     async def configure_deployment(
         self, deployment_id: UUID, request: RuntimeConfigurationCommand
@@ -318,7 +363,22 @@ class ModelRuntimeController:
                         )
                     raise
                 if deployment.failure is not None:
-                    raise RuntimeError(deployment.failure)
+                    await self._reconcile_failure(
+                        instance,
+                        deployment.failure,
+                        deployment.serving,
+                        memory.total_bytes,
+                    )
+                    reconciled_instance = await self._repository.instance(revision_id)
+                    return RuntimeActivationResult(
+                        state=reconciled_instance.state,
+                        endpoint=(
+                            reconciled_instance.endpoint
+                            if reconciled_instance.state is ModelRuntimeState.READY
+                            else ""
+                        ),
+                        message=deployment.failure,
+                    )
                 if not deployment.ready:
                     serving = (
                         deployment.serving
@@ -344,11 +404,7 @@ class ModelRuntimeController:
                 ValueError,
             ):
                 logger.exception("Kubernetes model runtime activation failed")
-                state = (
-                    instance.state
-                    if instance.state is ModelRuntimeState.READY
-                    else ModelRuntimeState.FAILED
-                )
+                state = ModelRuntimeState.FAILED
                 return RuntimeActivationResult(
                     state=state,
                     endpoint=(
@@ -368,7 +424,9 @@ class ModelRuntimeController:
             runtime_name, service_name, endpoint = self._runtime.resource_names(
                 revision_id
             )
-            memory = await self._runtime.gpu_memory()
+            memory, _, _ = self._runtime.gpu_memory_snapshot()
+            if request.enabled and memory is None:
+                raise RuntimeError("GPU memory is not available yet")
             instance = await self._configure_instance(
                 revision_id,
                 runtime_name,
@@ -378,7 +436,7 @@ class ModelRuntimeController:
                 request.replicas,
                 self._model_runtime_max_surge,
                 request.gpu_memory_gib,
-                memory.total_bytes,
+                memory.total_bytes if memory is not None else None,
             )
             return instance
 

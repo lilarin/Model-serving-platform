@@ -85,7 +85,7 @@ class PostgresRuntimeRepository:
         default_replicas: int,
         max_surge: int,
         default_gpu_memory_gib: Decimal,
-        gpu_total_bytes: int,
+        gpu_total_bytes: int | None,
     ) -> list[AdminModelRuntimeView]:
         deployments = await DeploymentModel.all().order_by("name")
         revisions = await DeploymentRevisionModel.filter(
@@ -104,20 +104,22 @@ class PostgresRuntimeRepository:
             if revision is None:
                 continue
             instance = instances_by_revision.get(revision.id)
-            current_memory_bytes = (
-                instance.gpu_memory_bytes
-                if instance is not None and instance.gpu_memory_bytes is not None
-                else int(
+            if instance is None:
+                current_memory_bytes = int(default_gpu_memory_gib * Decimal(1024**3))
+            elif instance.gpu_memory_bytes is not None:
+                current_memory_bytes = instance.gpu_memory_bytes
+            elif gpu_total_bytes is not None:
+                current_memory_bytes = int(
                     Decimal(str(instance.gpu_memory_utilization)) * gpu_total_bytes
                 )
-                if instance is not None
-                else int(default_gpu_memory_gib * Decimal(1024**3))
-            )
+            else:
+                current_memory_bytes = None
             rollout_memory_gib = None
             if (
                 instance is not None
                 and instance.rollout_previous_replicas is not None
                 and instance.rollout_previous_gpu_memory_bytes is not None
+                and current_memory_bytes is not None
             ):
                 rollout_memory_gib = Decimal(
                     _rollout_peak_bytes(
@@ -140,7 +142,12 @@ class PostgresRuntimeRepository:
                     replicas=(
                         instance.replicas if instance is not None else default_replicas
                     ),
-                    gpu_memory_gib=Decimal(current_memory_bytes) / Decimal(1024**3),
+                    available_replicas=0,
+                    gpu_memory_gib=(
+                        Decimal(current_memory_bytes) / Decimal(1024**3)
+                        if current_memory_bytes is not None
+                        else None
+                    ),
                     rollout_gpu_memory_gib=rollout_memory_gib,
                     state=(
                         ModelRuntimeState(instance.state)
@@ -224,18 +231,20 @@ class PostgresRuntimeWriteRepository:
         replicas: int,
         max_surge: int,
         gpu_memory_gib: Decimal,
-        gpu_total_bytes: int,
+        gpu_total_bytes: int | None,
     ) -> ModelRuntimeInstance:
         gpu_memory_bytes = int(
             (gpu_memory_gib * Decimal(1024**3)).to_integral_value(
                 rounding=ROUND_HALF_UP
             )
         )
-        if gpu_memory_bytes > gpu_total_bytes:
+        if gpu_total_bytes is not None and gpu_memory_bytes > gpu_total_bytes:
             raise ValueError("Per-replica GPU memory cannot exceed GPU capacity")
-        if replicas * gpu_memory_bytes > gpu_total_bytes:
+        if (
+            gpu_total_bytes is not None
+            and replicas * gpu_memory_bytes > gpu_total_bytes
+        ):
             raise ValueError("Replica GPU memory cannot exceed total GPU capacity")
-        gpu_memory_utilization = gpu_memory_bytes / gpu_total_bytes
         instance = await (
             ModelRuntimeInstanceModel.select_for_update()
             .using_db(self._connection)
@@ -257,8 +266,15 @@ class PostgresRuntimeWriteRepository:
             instance.gpu_memory_bytes
             if instance is not None and instance.gpu_memory_bytes is not None
             else int(Decimal(str(instance.gpu_memory_utilization)) * gpu_total_bytes)
-            if instance is not None and instance.enabled
+            if instance is not None and instance.enabled and gpu_total_bytes is not None
             else 0
+        )
+        gpu_memory_utilization = (
+            gpu_memory_bytes / gpu_total_bytes
+            if gpu_total_bytes is not None
+            else instance.gpu_memory_utilization
+            if instance is not None
+            else 0.0
         )
         previous_enabled = instance is not None and instance.enabled
         changed = instance is None or (
@@ -267,6 +283,7 @@ class PostgresRuntimeWriteRepository:
             or instance.enabled != enabled
         )
         if enabled:
+            assert gpu_total_bytes is not None
             await self._lock_gpu_memory_budget()
             await self._require_gpu_memory_budget(
                 revision_id,
@@ -421,7 +438,52 @@ class PostgresRuntimeWriteRepository:
             instance.rollout_previous_replicas = None
             instance.rollout_previous_gpu_memory_bytes = None
         instance.state = state
-        instance.error_message = error_message or None  # pyright: ignore[reportAttributeAccessIssue]
+        instance.error_message = error_message  # pyright: ignore[reportAttributeAccessIssue]
+        instance.updated_at = datetime.now(UTC)
+        await instance.save(using_db=self._connection)
+        return True
+
+    async def reconcile_failure(
+        self,
+        revision_id: UUID,
+        error_message: str,
+        expected_replicas: int,
+        expected_gpu_memory_utilization: float,
+        serving: bool,
+        gpu_total_bytes: int,
+    ) -> bool:
+        instance = await (
+            ModelRuntimeInstanceModel.select_for_update()
+            .using_db(self._connection)
+            .get_or_none(deployment_revision_id=revision_id)
+        )
+        if instance is None or not instance.enabled or (
+            instance.replicas != expected_replicas
+            or instance.gpu_memory_utilization != expected_gpu_memory_utilization
+        ):
+            return False
+        rolled_back = instance.rollout_previous_replicas is not None
+        if rolled_back:
+            previous_gpu_memory_bytes = instance.rollout_previous_gpu_memory_bytes
+            assert previous_gpu_memory_bytes is not None
+            instance.replicas = instance.rollout_previous_replicas
+            instance.gpu_memory_bytes = previous_gpu_memory_bytes
+            instance.gpu_memory_utilization = (
+                previous_gpu_memory_bytes / gpu_total_bytes
+            )
+            instance.rollout_previous_replicas = None
+            instance.rollout_previous_gpu_memory_bytes = None
+            instance.error_message = (
+                f"{error_message}; attempted change failed and previous configuration was retained"
+            )
+        else:
+            instance.enabled = False
+            instance.error_message = error_message
+        instance.state = (
+            ModelRuntimeState.READY
+            if rolled_back and serving
+            else ModelRuntimeState.FAILED
+        )
         instance.updated_at = datetime.now(UTC)
         await instance.save(using_db=self._connection)
         return True

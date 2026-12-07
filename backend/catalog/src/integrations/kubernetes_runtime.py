@@ -35,6 +35,9 @@ class KubernetesModelRuntime:
         self._namespace = settings.kubernetes_runtime_namespace
         self._gpu_memory_lock = asyncio.Lock()
         self._gpu_memory_cache: tuple[float, GpuMemory] | None = None
+        self._gpu_memory_refresh_task: asyncio.Task[None] | None = None
+        self._gpu_memory_refresh_attempted_at: float | None = None
+        self._gpu_memory_error: str | None = None
 
     @property
     def api_error_types(self) -> tuple[type[BaseException], ...]:
@@ -68,7 +71,41 @@ class KubernetesModelRuntime:
                 < self._settings.gpu_memory_refresh_seconds
             ):
                 return self._gpu_memory_cache[1]
-            return await self._discover_gpu_memory()
+            memory = await self._discover_gpu_memory()
+            self._gpu_memory_error = None
+            return memory
+
+    def gpu_memory_snapshot(
+        self,
+    ) -> tuple[GpuMemory | None, str | None, bool]:
+        now = asyncio.get_running_loop().time()
+        cache = self._gpu_memory_cache
+        if cache is None or now - cache[0] >= self._settings.gpu_memory_refresh_seconds:
+            task = self._gpu_memory_refresh_task
+            retry_due = (
+                self._gpu_memory_refresh_attempted_at is None
+                or now - self._gpu_memory_refresh_attempted_at
+                >= self._settings.gpu_memory_refresh_seconds
+            )
+            if (task is None or task.done()) and retry_due:
+                self._gpu_memory_refresh_attempted_at = now
+                self._gpu_memory_refresh_task = asyncio.create_task(
+                    self._refresh_gpu_memory()
+                )
+        task = self._gpu_memory_refresh_task
+        return (
+            cache[1] if cache is not None else None,
+            self._gpu_memory_error,
+            task is not None and not task.done(),
+        )
+
+    async def _refresh_gpu_memory(self) -> None:
+        try:
+            await self.gpu_memory()
+        except Exception as error:
+            self._gpu_memory_error = f"{type(error).__name__}: {error}"
+        else:
+            self._gpu_memory_error = None
 
     async def _discover_gpu_memory(self) -> GpuMemory:
         pods = await self._core.list_namespaced_pod(
@@ -133,18 +170,6 @@ class KubernetesModelRuntime:
 
     async def _probe_nvidia_smi(self) -> str:
         name = f"gpu-memory-probe-{uuid4().hex[:8]}"
-        resources = client.V1ResourceRequirements(
-            requests={
-                self._settings.kubernetes_gpu_resource_name: str(
-                    self._settings.kubernetes_gpu_count
-                )
-            },
-            limits={
-                self._settings.kubernetes_gpu_resource_name: str(
-                    self._settings.kubernetes_gpu_count
-                )
-            },
-        )
         driver_mounts, driver_volumes = self._gpu_driver_library()
         pod = client.V1Pod(
             metadata=client.V1ObjectMeta(name=name),
@@ -161,7 +186,6 @@ class KubernetesModelRuntime:
                             "--query-gpu=memory.total,memory.free",
                             "--format=csv,noheader,nounits",
                         ],
-                        resources=resources,
                         volume_mounts=driver_mounts,
                     )
                 ],
@@ -243,6 +267,7 @@ class KubernetesModelRuntime:
     async def _create_or_patch_deployment(
         self, deployment: client.V1Deployment, name: str
     ) -> None:
+        existing = False
         try:
             await self._apps.read_namespaced_deployment(name, self._namespace)
         except ApiException as error:
@@ -256,10 +281,26 @@ class KubernetesModelRuntime:
             except ApiException as create_error:
                 if create_error.status != status.HTTP_409_CONFLICT:  # pyright: ignore[reportUnknownMemberType]
                     raise
+                existing = True
+        else:
+            existing = True
+        deployment_body = self._api_client.sanitize_for_serialization(deployment)
+        if existing:
+            pod_spec = deployment_body["spec"]["template"]["spec"]
+            containers = [
+                *pod_spec["containers"],
+                *pod_spec.get("initContainers", []),
+            ]
+            for container in containers:
+                resources = container["resources"]
+                for resource_type in ("requests", "limits"):
+                    resources.setdefault(resource_type, {})[
+                        self._settings.kubernetes_gpu_resource_name
+                    ] = None
         await self._apps.patch_namespaced_deployment(
             name,
             self._namespace,
-            deployment,
+            deployment_body,
             field_manager="platform-model-controller",
             _content_type="application/strategic-merge-patch+json",
         )
@@ -275,6 +316,12 @@ class KubernetesModelRuntime:
             ready=self.deployment_ready(deployment, replicas),
             serving=self.deployment_serving(deployment),
             failure=self.deployment_failure(deployment),
+            ready_replicas=deployment.status.ready_replicas or 0
+            if deployment.status is not None
+            else 0,
+            available_replicas=deployment.status.available_replicas or 0
+            if deployment.status is not None
+            else 0,
         )
 
     @staticmethod
@@ -348,9 +395,6 @@ class KubernetesModelRuntime:
             limits={
                 "cpu": self._settings.model_runtime_cpu_limit,
                 "memory": self._settings.model_runtime_memory_limit,
-                self._settings.kubernetes_gpu_resource_name: str(
-                    self._settings.kubernetes_gpu_count
-                ),
             },
         )
         volume_mounts = [
@@ -461,8 +505,19 @@ class KubernetesModelRuntime:
                 self._settings.model_runtime_termination_grace_seconds
             ),
         )
+        model_name, separator, model_revision = spec.model_identifier.rpartition("@")
+        if not separator:
+            model_name = spec.model_identifier
+            model_revision = "unknown"
         template = client.V1PodTemplateSpec(
-            metadata=client.V1ObjectMeta(labels=labels), spec=pod_spec
+            metadata=client.V1ObjectMeta(
+                labels=labels,
+                annotations={
+                    "platform.io/model-name": model_name,
+                    "platform.io/model-revision": model_revision,
+                },
+            ),
+            spec=pod_spec,
         )
         return client.V1Deployment(
             metadata=client.V1ObjectMeta(
@@ -560,7 +615,14 @@ class KubernetesModelRuntime:
 
     @staticmethod
     def deployment_failure(deployment: client.V1Deployment) -> str | None:
-        if deployment.status is None or deployment.status.conditions is None:
+        if (
+            deployment.status is None
+            or deployment.status.conditions is None
+            or deployment.status.observed_generation is None
+            or deployment.metadata is None
+            or deployment.metadata.generation is None
+            or deployment.status.observed_generation < deployment.metadata.generation
+        ):
             return None
         for condition in deployment.status.conditions:
             if (
@@ -572,6 +634,9 @@ class KubernetesModelRuntime:
         return None
 
     async def close(self) -> None:
+        if self._gpu_memory_refresh_task is not None:
+            self._gpu_memory_refresh_task.cancel()
+            await asyncio.gather(self._gpu_memory_refresh_task, return_exceptions=True)
         await self._api_client.close()
 
 
