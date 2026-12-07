@@ -1261,8 +1261,10 @@ export interface components {
             enabled: boolean;
             /** Replicas */
             replicas: number;
+            /** Available Replicas */
+            available_replicas: number;
             /** Gpu Memory Gib */
-            gpu_memory_gib: string;
+            gpu_memory_gib: string | null;
             /** Rollout Gpu Memory Gib */
             rollout_gpu_memory_gib: string | null;
             state: components["schemas"]["ModelRuntimeState"];
@@ -1271,7 +1273,11 @@ export interface components {
         };
         /** AdminModelRuntimesView */
         AdminModelRuntimesView: {
-            gpu_memory: components["schemas"]["GpuMemoryView"];
+            gpu_memory: components["schemas"]["GpuMemoryView"] | null;
+            /** Gpu Memory Error */
+            gpu_memory_error: string | null;
+            /** Gpu Memory Refreshing */
+            gpu_memory_refreshing: boolean;
             /** Deployments */
             deployments: components["schemas"]["AdminModelRuntimeView"][];
         };

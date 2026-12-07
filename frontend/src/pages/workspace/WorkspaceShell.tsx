@@ -27,7 +27,7 @@ export function WorkspaceShell({
     deployments: "Deployments",
     usage: "Usage",
     billing: "Billing",
-    "api-keys": "API keys",
+    "api-keys": "API",
     pricing: "Pricing",
     "model-runtimes": "Model runtimes",
   };

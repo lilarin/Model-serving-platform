@@ -14,7 +14,7 @@ function configuredMemory(runtime: AdminModelRuntime): number {
   if (runtime.rollout_gpu_memory_gib !== null) {
     return Number(runtime.rollout_gpu_memory_gib);
   }
-  return runtime.enabled
+  return runtime.enabled && runtime.gpu_memory_gib !== null
     ? runtime.replicas * Number(runtime.gpu_memory_gib)
     : 0;
 }
@@ -40,7 +40,7 @@ export function ModelRuntimesPage({ apiKey }: { apiKey: string }) {
         runtime.deployment_id,
         current[runtime.deployment_id] ?? {
           replicas: String(runtime.replicas),
-          gpuMemory: runtime.gpu_memory_gib,
+          gpuMemory: runtime.gpu_memory_gib ?? "",
         },
       ])));
       setError("");
@@ -53,6 +53,8 @@ export function ModelRuntimesPage({ apiKey }: { apiKey: string }) {
 
   useEffect(() => {
     void refresh();
+    const interval = window.setInterval(() => void refresh(), 5000);
+    return () => window.clearInterval(interval);
   }, [refresh]);
 
   const updateDraft = (
@@ -66,7 +68,7 @@ export function ModelRuntimesPage({ apiKey }: { apiKey: string }) {
       [deploymentId]: {
         ...(current[deploymentId] ?? {
           replicas: String(runtime.replicas),
-          gpuMemory: runtime.gpu_memory_gib,
+          gpuMemory: runtime.gpu_memory_gib ?? "",
         }),
         [field]: value,
       },
@@ -103,7 +105,7 @@ export function ModelRuntimesPage({ apiKey }: { apiKey: string }) {
         ...current,
         [runtime.deployment_id]: {
           replicas: String(saved.replicas),
-          gpuMemory: saved.gpu_memory_gib,
+          gpuMemory: saved.gpu_memory_gib ?? draft.gpuMemory,
         },
       }));
     } catch (reason) {
@@ -116,8 +118,8 @@ export function ModelRuntimesPage({ apiKey }: { apiKey: string }) {
     }
   };
 
-  const totalGpuMemory = (data?.gpu_memory.total_bytes ?? 0) / GIB;
-  const freeGpuMemory = (data?.gpu_memory.free_bytes ?? 0) / GIB;
+  const totalGpuMemory = (data?.gpu_memory?.total_bytes ?? 0) / GIB;
+  const freeGpuMemory = (data?.gpu_memory?.free_bytes ?? 0) / GIB;
   const allocatedGpuMemory = data?.deployments.reduce(
     (total, runtime) => total + configuredMemory(runtime),
     0,
@@ -125,7 +127,7 @@ export function ModelRuntimesPage({ apiKey }: { apiKey: string }) {
   const largestReplica = Math.max(
     0,
     ...(data?.deployments.filter((runtime) => runtime.enabled)
-      .map((runtime) => Number(runtime.gpu_memory_gib)) ?? []),
+      .map((runtime) => Number(runtime.gpu_memory_gib ?? 0)) ?? []),
   );
 
   return (
@@ -138,21 +140,21 @@ export function ModelRuntimesPage({ apiKey }: { apiKey: string }) {
         <PanelTitle title="Deployments" />
         {data && (
           <RuntimeGpuBudget
-            totalLabel={gibLabel(totalGpuMemory)}
-            freeLabel={gibLabel(freeGpuMemory)}
+            totalLabel={data.gpu_memory ? gibLabel(totalGpuMemory) : "unavailable"}
+            freeLabel={data.gpu_memory ? gibLabel(freeGpuMemory) : "unavailable"}
             allocatedLabel={gibLabel(allocatedGpuMemory)}
             largestReplicaLabel={gibLabel(largestReplica)}
             meterMax={totalGpuMemory}
             meterValue={Math.min(totalGpuMemory, allocatedGpuMemory)}
             meterWidth={totalGpuMemory > 0 ? Math.min(100, allocatedGpuMemory / totalGpuMemory * 100) : 0}
-            loading={refreshing}
+            warning={data.gpu_memory_error ?? ""}
           />
         )}
         {!data && !error && <p className="muted">Loading deployments…</p>}
         {data?.deployments.map((runtime) => {
           const draft = drafts[runtime.deployment_id] ?? {
             replicas: String(runtime.replicas),
-            gpuMemory: runtime.gpu_memory_gib,
+            gpuMemory: runtime.gpu_memory_gib ?? "",
           };
           const replicas = Number(draft.replicas);
           const gpuMemory = Number(draft.gpuMemory);
@@ -181,14 +183,14 @@ export function ModelRuntimesPage({ apiKey }: { apiKey: string }) {
               runtime={runtime}
               replicas={draft.replicas}
               gpuMemory={draft.gpuMemory}
-              allocationLabel={
-                runtime.enabled
+              allocationLabel={runtime.gpu_memory_gib === null
+                ? "GPU memory unavailable"
+                : runtime.enabled
                   ? gibLabel(configuredMemory(runtime)) + " GiB active"
-                  : "Disabled · " + gibLabel(proposedMemory) + " GiB configured"
-              }
+                  : "Disabled · " + gibLabel(proposedMemory) + " GiB configured"}
               maximumGpuMemory={totalGpuMemory}
               saving={saving[runtime.deployment_id] ?? false}
-              gpuMemoryAvailable={totalGpuMemory > 0}
+              gpuMemoryAvailable={data.gpu_memory !== null}
               rolloutInProgress={runtime.rollout_gpu_memory_gib !== null}
               allocationExceedsGpu={ownAllocationExceedsGpu}
               enabledAllocationExceedsGpu={enabledAllocationExceedsGpu}
@@ -204,11 +206,6 @@ export function ModelRuntimesPage({ apiKey }: { apiKey: string }) {
           <p className="muted">No model deployments are registered yet.</p>
         )}
         {error && <p className="error">{error}</p>}
-        {data && (
-          <button type="button" className="outline-button" disabled={refreshing} onClick={() => void refresh()}>
-            {refreshing ? "Refreshing…" : "Refresh GPU memory"}
-          </button>
-        )}
       </section>
     </>
   );

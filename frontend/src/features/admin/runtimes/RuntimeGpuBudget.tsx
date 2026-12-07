@@ -6,7 +6,6 @@ type RuntimeGpuBudgetProps = {
   meterMax: number;
   meterValue: number;
   meterWidth: number;
-  loading: boolean;
   warning?: string;
 };
 
@@ -18,7 +17,6 @@ export function RuntimeGpuBudget({
   meterMax,
   meterValue,
   meterWidth,
-  loading,
   warning,
 }: RuntimeGpuBudgetProps) {
   return (
@@ -40,7 +38,6 @@ export function RuntimeGpuBudget({
         <span style={{ width: String(meterWidth) + "%" }} />
       </div>
       <small>A safe replacement temporarily needs one extra replica's memory.</small>
-      {loading && <small>Reading GPU memory…</small>}
       {warning && <small className="runtime-memory-warning">{warning}</small>}
     </div>
   );

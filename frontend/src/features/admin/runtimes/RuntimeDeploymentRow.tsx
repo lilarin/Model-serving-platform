@@ -44,9 +44,9 @@ export function RuntimeDeploymentRow({
     <div className="pricing-admin-row runtime-admin-row">
       <div className="pricing-admin-title">
         <strong>{runtime.deployment_name}</strong>
-        <small className="runtime-state" title={runtime.error_message || undefined}>
+        <small className="runtime-state">
           {runtime.state}
-          {runtime.error_message ? " · " + runtime.error_message : ""}
+          {" · " + runtime.available_replicas + " / " + runtime.replicas + " ready"}
         </small>
         <small className="runtime-allocation">{allocationLabel}</small>
       </div>
@@ -93,6 +93,11 @@ export function RuntimeDeploymentRow({
           "Enable"
         )}
       </button>
+      {runtime.error_message && (
+        <small className="runtime-capacity-error runtime-deployment-error">
+          {runtime.error_message}
+        </small>
+      )}
       {capacityMessage && (
         <small className="runtime-capacity-error">{capacityMessage}</small>
       )}
