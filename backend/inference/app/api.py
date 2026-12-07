@@ -3,13 +3,13 @@ from contextlib import asynccontextmanager
 
 from common.middlewares.error_handlers import install_error_handlers
 from common.middlewares.metrics import install_metrics
+from common.middlewares.rate_limit import install_rate_limit
 from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.routers.v1.router import router
 from app.runtime import open_runtime
-from src.tasks.worker import consume_requests
 
 settings = get_settings()
 
@@ -18,14 +18,7 @@ settings = get_settings()
 async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     async with open_runtime(settings) as runtime:
         application.state.runtime = runtime
-        async with consume_requests(
-            runtime.rabbitmq,
-            runtime.model_runtime,
-            runtime.billing,
-            runtime.settings.inference_retry_delay_seconds,
-            runtime.settings.inference_max_attempts,
-        ):
-            yield
+        yield
 
 
 app = FastAPI(
@@ -39,6 +32,7 @@ app = FastAPI(
 )
 install_error_handlers(app)
 install_metrics(app)
+install_rate_limit(app)
 
 app.include_router(router, prefix="/api")
 
