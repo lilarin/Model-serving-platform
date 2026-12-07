@@ -1,4 +1,31 @@
 apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: traefik-dynamic
+  namespace: __PLATFORM_KUBERNETES_NAMESPACE__
+data:
+  rate-limit.yaml: |
+    # Omit sourceCriterion to use Traefik's remote-address IP, not forwarded headers or API keys.
+    http:
+      middlewares:
+        serving-rate-limit:
+          rateLimit:
+            average: __SERVING_RATE__
+            period: 1m
+            burst: __SERVING_BURST__
+            redis:
+              endpoints:
+                - redis:6379
+        web-rate-limit:
+          rateLimit:
+            average: __WEB_RATE__
+            period: 1m
+            burst: __WEB_BURST__
+            redis:
+              endpoints:
+                - redis:6379
+---
+apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: traefik
@@ -73,6 +100,8 @@ spec:
           args:
             - --providers.kubernetesingress=true
             - --providers.kubernetesingress.ingressclass=traefik
+            - --providers.file.directory=/etc/traefik/dynamic
+            - --providers.file.watch=true
             - --entrypoints.web.address=:8000/tcp
           ports:
             - name: web
@@ -82,10 +111,18 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          volumeMounts:
+            - name: dynamic-config
+              mountPath: /etc/traefik/dynamic
+              readOnly: true
           readinessProbe:
             tcpSocket:
               port: web
             periodSeconds: 5
+      volumes:
+        - name: dynamic-config
+          configMap:
+            name: traefik-dynamic
 ---
 apiVersion: v1
 kind: Service
