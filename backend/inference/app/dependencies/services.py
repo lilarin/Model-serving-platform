@@ -1,26 +1,24 @@
 from typing import Annotated
 from uuid import UUID
 
-import httpx
-from common.schemas.credentials import CredentialRejected, CredentialResolved
-from fastapi import Depends, Header, HTTPException, Request
+from common.schemas.credentials import CredentialResolved
+from fastapi import Depends, HTTPException, Request, status
 
 
-async def resolve_identity(
-    request: Request, authorization: Annotated[str, Header()]
-) -> CredentialResolved:
-    scheme, separator, credential = authorization.partition(" ")
-    if scheme != "Bearer" or not separator or not credential:
-        raise HTTPException(status_code=401, detail="unauthorized")
-    try:
-        result = await request.app.state.runtime.identity.resolve(credential)
-    except (httpx.HTTPError, ValueError) as error:
+async def resolve_identity(request: Request) -> CredentialResolved:
+    identity = getattr(request.state, "identity", None)
+    if identity is None:
+        if getattr(request.state, "identity_unavailable", False):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="identity service unavailable",
+            )
         raise HTTPException(
-            status_code=503, detail="identity service unavailable"
-        ) from error
-    if isinstance(result, CredentialRejected):
-        raise HTTPException(status_code=401, detail="unauthorized")
-    return result
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="unauthorized",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return identity
 
 
 async def tenant_id(

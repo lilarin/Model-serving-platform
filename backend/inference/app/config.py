@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     inference_retry_delay_seconds: int = Field(default=5, gt=0)
     inference_max_attempts: int = Field(default=3, ge=1)
     internal_auth_secret: SecretStr = Field(..., alias="INTERNAL_AUTH_SECRET")
+    redis_url: str = Field(default="redis://redis:6379/0", alias="REDIS_URL")
+    workspace_api_rate_per_minute: int = Field(
+        default=30, gt=0, alias="WORKSPACE_API_RATE_PER_MINUTE"
+    )
+    workspace_api_burst: int = Field(
+        default=5, gt=0, alias="WORKSPACE_API_BURST"
+    )
     host: str = Field(..., alias="INFERENCE_HOST")
     port: int = Field(default=8000, gt=0, le=65535)
     debug: bool = Field(default=True, alias="DEBUG")
