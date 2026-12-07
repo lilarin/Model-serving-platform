@@ -14,4 +14,7 @@ async def admin_deployments(
     service: Annotated[CatalogService, Depends(catalog_service)],
 ) -> list[AdminDeploymentOption]:
     deployments = await service.admin_deployment_directory()
-    return [AdminDeploymentOption.model_validate(item) for item in deployments]
+    return [
+        AdminDeploymentOption.model_validate(item, from_attributes=True)
+        for item in deployments
+    ]

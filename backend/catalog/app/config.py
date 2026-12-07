@@ -45,7 +45,6 @@ class Settings(BaseSettings):
     kubernetes_gpu_resource_name: str = Field(
         alias="CATALOG_KUBERNETES_GPU_RESOURCE_NAME"
     )
-    kubernetes_gpu_count: int = Field(default=1, gt=0)
     kubernetes_gpu_runtime_class: str = Field(
         alias="CATALOG_KUBERNETES_GPU_RUNTIME_CLASS",
     )

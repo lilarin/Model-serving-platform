@@ -14,7 +14,7 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
-    async with open_runtime(settings) as runtime:
+    async with open_runtime(settings, ensure_mlflow_reader=False) as runtime:
         application.state.runtime = runtime
         yield
 

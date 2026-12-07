@@ -27,6 +27,8 @@ class CatalogRuntime:
 @asynccontextmanager
 async def open_runtime(
     settings: Settings,
+    *,
+    ensure_mlflow_reader: bool = True,
 ) -> AsyncGenerator[CatalogRuntime, None]:
     async with AsyncExitStack() as stack:
         await stack.enter_async_context(
@@ -38,7 +40,6 @@ async def open_runtime(
             model_runtime_port=settings.model_runtime_port,
             gpu_memory_refresh_seconds=settings.gpu_memory_refresh_seconds,
             kubernetes_gpu_resource_name=settings.kubernetes_gpu_resource_name,
-            kubernetes_gpu_count=settings.kubernetes_gpu_count,
             kubernetes_gpu_runtime_class=settings.kubernetes_gpu_runtime_class,
             vllm_image=settings.vllm_image,
             mlflow_image=settings.mlflow_image,
@@ -78,7 +79,8 @@ async def open_runtime(
                 runtime_password=settings.mlflow_runtime_password.get_secret_value(),
             )
         )
-        await mlflow_registry.ensure_runtime_reader(runtime_http)
+        if ensure_mlflow_reader:
+            await mlflow_registry.ensure_runtime_reader(runtime_http)
         identity_client = IdentityClient(
             runtime_http,
             settings.identity_service_url,
