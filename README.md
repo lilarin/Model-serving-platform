@@ -42,10 +42,10 @@ New accounts receive the `CLIENT` role. Administrative features require an exist
 - [Catalog](backend/catalog/) owns registered model versions, deployments, runtime settings, and deployment
   availability.
 - [Billing](backend/billing/) owns token rates, workspace wallets, reservations, usage records, and settlement.
-- [Inference](backend/inference/) validates and coordinates model requests, resolves the workspace deployment, and
-  communicates with model workers.
-- [Serving](backend/serving/) exposes the OpenAI-compatible endpoints and forwards completion responses, including
-  streaming responses.
+- [Serving](backend/serving/) owns the OpenAI-compatible API, validates model requests, and coordinates Identity,
+  Catalog, Billing, and Inference over their service APIs and RabbitMQ.
+- [Inference](backend/inference/) consumes generation requests, calls the model runtime, and reserves, settles, or
+  releases usage through Billing.
 
 ```mermaid
 flowchart LR
@@ -66,15 +66,20 @@ flowchart LR
     UI -->|HTTP| Ingress
     SDK -->|OpenAI-compatible /v1/models and /v1/chat/completions| Ingress
     Ingress -->|/| Web
+    Ingress -->|shared request limits| Redis[(Redis)]
+    Serving -->|workspace API request limit| Redis
+    Inference -->|workspace API request limit| Redis
+    Billing -->|pricing cache| Redis
     Ingress -->|/v1/*| Serving
     Ingress -->|/api/v1/auth/* and /api/v1/api-keys| Identity
     Ingress -->|/api/v1/deployments* and /api/v1/admin/model-runtimes*| Catalog
-    Ingress -->|/api/v1/billing/*, /api/v1/pricing, /api/v1/admin/rates, /api/v1/admin/tenant-wallets, /api/v1/admin/tenants/*| Billing
+    Ingress -->|/api/v1/billing/*, /api/v1/pricing, /api/v1/admin/rates, /api/v1/admin/tenant-wallets, /api/v1/admin/tenants/*, /api/v1/admin/deployments/*/rate| Billing
     Ingress -->|/api/v1/tasks/try and /api/v1/docs| Inference
-    Serving -->|/api/v1/models and /api/v1/chat/completions| Inference
-    Inference -->|credential resolution| Identity
-    Inference -->|deployment lookup and tokenization| Catalog
-    Inference <-->|persistent request and temporary reply| Rabbit
+    Serving -->|API-key resolution| Identity
+    Serving -->|deployments, snapshots, tokenization| Catalog
+    Serving -->|published rates for /v1/models| Billing
+    Serving <-->|persistent request, temporary reply queue| Rabbit
+    Rabbit -->|generation request| Inference
     Inference -->|reserve, settle, release| Billing
     Inference -->|generation| Runtime
     Catalog -->|deployment lifecycle| Runtime
@@ -94,7 +99,6 @@ sequenceDiagram
     participant Client as SDK / client
     participant T as Traefik
     participant S as Serving
-    participant I as Inference
     participant ID as Identity
     participant C as Catalog
     participant Q as RabbitMQ
@@ -104,19 +108,17 @@ sequenceDiagram
 
     Client->>T: POST /v1/chat/completions (Bearer API key)
     T->>S: Route /v1/*
-    S->>I: POST /api/v1/chat/completions
-    I->>ID: Resolve API key
-    ID-->>I: Tenant identity
-    I->>C: Resolve deployment, limits, and input tokens
-    C-->>I: Ready deployment snapshot
-    I->>Q: Publish persistent request with reply_to and correlation_id
+    S->>ID: Resolve API key (rate-limit middleware)
+    ID-->>S: Tenant identity
+    S->>C: Resolve deployment, snapshot, and input tokens
+    C-->>S: Deployment data and token count
+    S->>Q: Publish persistent request with reply_to and correlation_id
     Q->>W: Deliver request
     W->>B: Reserve maximum estimated charge
     alt Reservation rejected
         B-->>W: Reject (no generation)
         W-->>Q: Error reply
-        Q-->>I: Correlated error
-        I-->>S: API error
+        Q-->>S: Correlated error
         S-->>Client: API error
     else Reservation accepted
         B-->>W: Reservation confirmed
@@ -124,8 +126,7 @@ sequenceDiagram
         opt stream=true
             M-->>W: Token deltas
             W-->>Q: Temporary reply queue: deltas
-            Q-->>I: Stream deltas
-            I-->>S: SSE chunks
+            Q-->>S: Stream deltas
             S-->>Client: SSE chunks (before settlement)
         end
         alt Generation succeeds
@@ -133,22 +134,43 @@ sequenceDiagram
             W->>B: Settle actual usage and release unused reservation
             B-->>W: Settlement confirmed
             W-->>Q: Completed reply
-            Q-->>I: Correlated completion
-            I-->>S: Completion response
+            Q-->>S: Correlated completion
             S-->>Client: Completion response
         else Generation fails
             M-->>W: Generation error
             W->>B: Release reservation
             B-->>W: Reservation released
             W-->>Q: Error reply
-            Q-->>I: Correlated error
-            I-->>S: API error
-            S-->>Client: API error
+            alt stream=false
+                Q-->>S: Correlated error
+                S-->>Client: API error
+            else stream=true
+                Q-->>S: Correlated error
+                S-->>Client: OpenAI-formatted SSE error and [DONE]
+            end
         end
     end
 ```
 
 ## Use the API
+
+Traefik limits incoming HTTP requests by the source IP it sees. The OpenAI-compatible `/v1` routes
+share one allowance. The website, dashboard, assets, and browser API share a separate allowance.
+Redis holds the token buckets across ingress replicas. Clients behind the same NAT or local port proxy
+can share an allowance. Each stream counts once, when it opens.
+
+An ingress limit returns HTTP `429` with `Retry-After` before the request reaches the application.
+Clients should check the status and header before parsing the response body. Configure the refill
+rates and burst sizes in [local settings](infrastructure/local/settings.psd1).
+
+After resolving a valid Bearer credential, Serving and Inference apply a shared Redis request limit per
+workspace to authenticated HTTP requests they handle. The allowance is shared across API keys and replicas.
+Unauthenticated health, docs, and metrics requests do not consume it. A rejected request returns
+HTTP `429` with `Retry-After`; Inference uses the uniform error body, while Serving uses the
+OpenAI-compatible error body for SDK clients.
+
+Billing uses FastAPI Cache with shared Redis storage for public pricing responses. The cache uses
+the configured short TTL of 15 seconds.
 
 The API key is sent as a Bearer token. List models available to that key:
 
@@ -236,7 +258,6 @@ available.
   generated text.
 - Inference requests are sent as persistent messages through durable RabbitMQ queues. A prompt can remain in the broker
   while waiting for processing, retry, or acknowledgement. Responses use a temporary reply queue.
-- The platform does not currently use Redis.
 - GPU inference in the k3d cluster has not been verified end to end. It depends on GPU passthrough, the NVIDIA device
   plugin, available VRAM, and a ready model deployment. The launcher does not switch to CPU as a fallback.
 - The NVIDIA device plugin advertises physical GPUs without time-slicing. Model replicas that request more GPUs than are

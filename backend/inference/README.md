@@ -1,41 +1,30 @@
 # Inference
 
-Inference validates requests and resolves the deployment through Catalog, then
-publishes the request payload to RabbitMQ as a persistent message. Durable
-request, retry, and dead-letter queues carry the message; its payload can remain
-in the broker while awaiting processing or acknowledgement. A temporary reply
-queue carries the synchronous result or streamed SSE deltas back to the request.
-The consumer calls the selected model runtime and uses Billing reserve, settle,
-and release operations. PostgreSQL stores usage metadata and token counts, not
-prompts or generated output. Inference has no task database or Redis dependency.
+Inference exposes the tenant-scoped trial endpoint and runs model-generation
+workers. The API and workers are separate processes built from the same image:
+the API handles HTTP and RabbitMQ replies, while workers consume generation
+requests and call the model runtime. Serving owns the OpenAI-compatible API.
 
-## HTTP routes
+## HTTP route
 
-- `POST /api/v1/tasks/try` runs a tenant-scoped trial request.
-- `GET /api/v1/models` returns the tenant-scoped ready deployment directory
-  from Catalog in the OpenAI list shape.
-- `POST /api/v1/chat/completions` handles OpenAI-compatible chat completions.
-  Streaming requests forward consumer deltas as SSE over the temporary reply
-  queue.
+- `POST /api/v1/tasks/try` submits a tenant-scoped trial request and waits for
+  its result.
 
-Chat completion resolves the requested model through Catalog before sending the
-request to the worker. Inference does not read Catalog tables or fabricate a
-model list.
+Serving publishes generation requests to RabbitMQ. A worker reserves usage
+through Billing, calls the selected model runtime, then settles or releases the
+reservation. RabbitMQ carries durable requests and temporary replies. PostgreSQL
+stores usage metadata and token counts, not prompts or generated output.
 
-## Runtime configuration
+## Run
 
-Settings load the repository-root `.env` and process environment. The required
-environment settings are `RABBITMQ_URL`, `INTERNAL_AUTH_SECRET`,
-`INFERENCE_HOST`, and the shared `DEBUG` flag. The listener port and request,
-retry, and attempt limits use application defaults unless overridden in the
-process environment. CORS is permissive only when `DEBUG=true`; it has no
-separate origins setting. The API lifespan starts and stops the consumer.
-Unacknowledged requests may be retried and eventually routed to the durable
-dead-letter queue according to the configured retry policy. Redis is not used
-for inference. Start the service with `python main.py`.
+Start the HTTP API with `python main.py`. Start a worker with
+`python main.py worker`. Kubernetes runs these as separate Deployments so each
+can be scaled independently. The API starts one temporary reply queue and
+correlation consumer per process; workers consume the durable request queue.
 
-## Migrations
+## Configuration and data
 
-Inference owns no database schema or migrations. Billing stores usage metadata
-and token counts for reporting and billing; it does not store prompt or output
-content.
+Settings load the repository-root `.env` and process environment. The API uses
+Identity, Catalog, RabbitMQ, and Redis. Workers use Billing, RabbitMQ, and the
+model runtime. Inference owns no database schema or migrations; Billing stores
+usage metadata and token counts for reporting and billing.
