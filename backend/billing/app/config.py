@@ -15,6 +15,8 @@ class Settings(DatabaseSettings):
     port: int = Field(default=8000, gt=0, le=65535)
     debug: bool = Field(default=True, alias="DEBUG")
     trial_daily_request_limit: int = Field(default=300, gt=0)
+    redis_url: str = Field(default="redis://redis:6379/0", alias="REDIS_URL")
+    cache_ttl_seconds: int = Field(default=60, gt=0)
 
 
 @lru_cache

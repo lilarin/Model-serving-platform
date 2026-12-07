@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+from common.middlewares.cache import install_cache
 from common.middlewares.error_handlers import install_error_handlers
 from common.middlewares.metrics import install_metrics
 from fastapi import FastAPI, Response, status
@@ -15,6 +16,7 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     async with open_runtime(settings) as runtime:
+        install_cache(runtime.redis, settings.cache_ttl_seconds)
         application.state.runtime = runtime
         yield
 
