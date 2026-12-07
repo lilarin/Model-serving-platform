@@ -1,7 +1,9 @@
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 
+import httpx
+from common.middlewares.rate_limit import install_rate_limit
 from fastapi import FastAPI, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -37,8 +39,28 @@ def openai_error(
     message: str, error_type: str, code: str | None = None
 ) -> dict[str, object]:
     return {
-        "error": {"message": message, "type": error_type, "param": None, "code": code}
+        "error": {
+            "message": message,
+            "type": error_type,
+            "param": None,
+            "code": code,
+        }
     }
+
+
+def openai_rate_limit_response(
+    status_code: int,
+    message: str,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    error_type = (
+        "rate_limit_error"
+        if status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        else "server_error"
+    )
+    return JSONResponse(
+        openai_error(message, error_type), status_code=status_code, headers=headers
+    )
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -85,6 +107,20 @@ async def unhandled_exception_handler(
         openai_error("Internal server error", "server_error"),
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
     )
+
+
+@app.exception_handler(httpx.HTTPError)
+async def upstream_error_handler(
+    request: Request, error: httpx.HTTPError
+) -> JSONResponse:
+    logger.warning("Serving dependency request failed: %s", error)
+    return JSONResponse(
+        openai_error("upstream service unavailable", "server_error"),
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+    )
+
+
+install_rate_limit(app, openai_rate_limit_response)
 
 
 app.include_router(router)
