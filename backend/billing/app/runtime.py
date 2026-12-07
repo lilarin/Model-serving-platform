@@ -6,6 +6,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import Header, HTTPException, Request, status
+from redis.asyncio import Redis
 from tortoise.contrib.fastapi import RegisterTortoise
 
 from app.config import Settings
@@ -18,6 +19,7 @@ class BillingRuntime:
     settings: Settings
     identity_client: IdentityClient
     catalog_client: CatalogClient
+    redis: Redis
 
 
 @asynccontextmanager
@@ -50,10 +52,13 @@ async def open_runtime(
                 timeout=settings.identity_request_timeout_seconds,
             )
         )
+        redis = Redis.from_url(settings.redis_url)
+        stack.push_async_callback(redis.aclose)
         yield BillingRuntime(
             settings,
             IdentityClient(identity_client),
             CatalogClient(catalog_http),
+            redis,
         )
 
 

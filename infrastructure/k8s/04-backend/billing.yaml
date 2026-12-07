@@ -15,7 +15,7 @@ kind: Deployment
 metadata:
   name: billing
 spec:
-  replicas: 1
+  replicas: __PLATFORM_BILLING_API_REPLICAS__
   selector:
     matchLabels:
       app: billing
