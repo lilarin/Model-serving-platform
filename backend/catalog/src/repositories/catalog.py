@@ -250,6 +250,28 @@ class PostgresCatalogRepository:
                 )
         return references
 
+    async def tenant_deployments_by_name(
+        self, tenant_id: UUID, name: str
+    ) -> list[DeploymentReference]:
+        deployments = await DeploymentModel.filter(
+            Q(name=name) & (Q(tenant_id=tenant_id) | Q(is_public=True))
+        ).order_by("id")
+        references: list[DeploymentReference] = []
+        for deployment in deployments:
+            details = await self._ready_details(deployment)
+            if details is not None:
+                revision, _ = details
+                references.append(
+                    DeploymentReference(
+                        deployment_id=deployment.id,
+                        name=deployment.name,
+                        capabilities=DeploymentCapabilities.model_validate(
+                            revision.capabilities
+                        ),
+                    )
+                )
+        return references
+
     async def list_models(
         self, tenant_id: UUID, page: int, limit: int
     ) -> tuple[list[ModelSummary], int]:
