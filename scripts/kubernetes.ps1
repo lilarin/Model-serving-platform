@@ -37,11 +37,16 @@ $script:configKeys = @{
         "CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH"
     )
     inference = @(
-        "INFERENCE_HOST", "DEBUG"
+        "INFERENCE_HOST",
+        "DEBUG",
+        "WORKSPACE_API_RATE_PER_MINUTE",
+        "WORKSPACE_API_BURST"
     )
     'serving' = @(
         "SERVING_HOST",
-        "DEBUG"
+        "DEBUG",
+        "WORKSPACE_API_RATE_PER_MINUTE",
+        "WORKSPACE_API_BURST"
     )
 }
 $script:secretKeys = @{
@@ -54,7 +59,7 @@ $script:secretKeys = @{
     )
     inference = @("INTERNAL_AUTH_SECRET", "RABBITMQ_URL")
     'serving' = @(
-        "INTERNAL_AUTH_SECRET"
+        "INTERNAL_AUTH_SECRET", "RABBITMQ_URL", "REDIS_URL"
     )
 }
 
@@ -83,6 +88,15 @@ function Get-RequiredSetting([string]$Name) {
     $value = [string]$script:settings[$Name]
     if ([string]::IsNullOrWhiteSpace($value)) { throw "Root .env is missing required setting '$Name'." }
     return $value
+}
+
+function Get-ServiceConfigSetting([string]$Name) {
+    switch ($Name) {
+        "CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH" { return [string]$script:installSettings.GpuDriverLibraryPath }
+        "WORKSPACE_API_RATE_PER_MINUTE" { return [string]$script:installSettings.WorkspaceApiRatePerMinute }
+        "WORKSPACE_API_BURST" { return [string]$script:installSettings.WorkspaceApiBurst }
+        default { return Get-RequiredSetting $Name }
+    }
 }
 
 function Get-RabbitMqConnection {
@@ -121,11 +135,7 @@ function Get-TextChecksum([string]$Value) {
 function Get-SettingsChecksum([string[]]$Keys) {
     $keys = @($Keys | Sort-Object)
     $values = foreach ($key in $keys) {
-        $value = if ($key -eq "CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH") {
-            [string]$script:installSettings.GpuDriverLibraryPath
-        } else {
-            [string]$script:settings[$key]
-        }
+        $value = Get-ServiceConfigSetting $key
         "$key=$value"
     }
     return Get-TextChecksum ($values -join "`n")
@@ -183,8 +193,7 @@ function Assert-StartConfiguration {
 
     foreach ($name in @("identity", "billing", "catalog", "inference", "serving")) {
         foreach ($key in $script:configKeys[$name]) {
-            if ($key -eq "CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH") { continue }
-            $null = Get-RequiredSetting $key
+            $null = Get-ServiceConfigSetting $key
         }
         foreach ($key in $script:secretKeys[$name]) { $null = Get-RequiredSetting $key }
     }
@@ -219,9 +228,32 @@ function Assert-StartConfiguration {
     if ($nodePort -lt 30000 -or $nodePort -gt 32767) {
         throw "KubernetesIngressNodePort in infrastructure/local/settings.psd1 must be a Kubernetes NodePort (30000-32767)."
     }
+    if ([string]::IsNullOrWhiteSpace([string]$script:installSettings.RedisImage)) {
+        throw "RedisImage in infrastructure/local/settings.psd1 must be set."
+    }
+    if ([string]$script:installSettings.ServingReplicas -notmatch '^[1-9]\d*$') {
+        throw "ServingReplicas in infrastructure/local/settings.psd1 must be a positive integer."
+    }
+    if ([string]$script:installSettings.InferenceWorkerReplicas -notmatch '^[1-9]\d*$') {
+        throw "InferenceWorkerReplicas in infrastructure/local/settings.psd1 must be a positive integer."
+    }
+    foreach ($name in @("IdentityApiReplicas", "BillingApiReplicas", "CatalogApiReplicas", "InferenceApiReplicas")) {
+        if ([string]$script:installSettings[$name] -notmatch '^[1-9]\d*$') {
+            throw "$name in infrastructure/local/settings.psd1 must be a positive integer."
+        }
+    }
+    foreach ($name in @(
+        "ServingRatePerMinute", "ServingBurst", "WebRatePerMinute", "WebBurst",
+        "WorkspaceApiRatePerMinute", "WorkspaceApiBurst"
+    )) {
+        if ([string]$script:installSettings[$name] -notmatch '^[1-9]\d*$') {
+            throw "$name in infrastructure/local/settings.psd1 must be a positive integer."
+        }
+    }
 
     foreach ($fileName in @(
         "02-database/postgres-service.yaml", "02-database/postgres-statefulset.yaml",
+        "02-database/redis.yaml",
         "02-database/rabbitmq-service.yaml", "02-database/rabbitmq-pvc.yaml", "02-database/rabbitmq-statefulset.yaml",
         "03-model/mlflow.yaml", "04-backend/migrations.yaml",
         "04-backend/identity.yaml", "04-backend/billing.yaml", "04-backend/catalog-runtime-rbac.yaml",
@@ -269,11 +301,7 @@ function Apply-ServiceSettings {
     foreach ($name in @("identity", "billing", "catalog", "inference", "serving")) {
         $configData = @{}
         foreach ($key in $script:configKeys[$name]) {
-            if ($key -eq "CATALOG_KUBERNETES_GPU_DRIVER_LIBRARY_PATH") {
-                $configData[$key] = [string]$script:installSettings.GpuDriverLibraryPath
-            } else {
-                $configData[$key] = Get-RequiredSetting $key
-            }
+            $configData[$key] = Get-ServiceConfigSetting $key
         }
         if ($name -eq "catalog") {
             $configData["CATALOG_MLFLOW_TRACKING_URI"] = $script:installSettings.MlflowTrackingUri
@@ -398,6 +426,29 @@ function Render-Manifest([string]$Path) {
     if ($normalizedPath.EndsWith("06-routing/traefik.yaml")) {
         $manifest = $manifest.Replace("__PLATFORM_KUBERNETES_INGRESS_NODE_PORT__", [string]$script:installSettings.KubernetesIngressNodePort)
         $manifest = $manifest.Replace("__PLATFORM_TRAEFIK_IMAGE__", $script:installSettings.TraefikImage)
+        $manifest = $manifest.Replace("__SERVING_RATE__", [string]$script:installSettings.ServingRatePerMinute)
+        $manifest = $manifest.Replace("__SERVING_BURST__", [string]$script:installSettings.ServingBurst)
+        $manifest = $manifest.Replace("__WEB_RATE__", [string]$script:installSettings.WebRatePerMinute)
+        $manifest = $manifest.Replace("__WEB_BURST__", [string]$script:installSettings.WebBurst)
+    }
+    if ($normalizedPath.EndsWith("02-database/redis.yaml")) {
+        $manifest = $manifest.Replace("__PLATFORM_REDIS_IMAGE__", $script:installSettings.RedisImage)
+    }
+    if ($normalizedPath.EndsWith("04-backend/serving.yaml")) {
+        $manifest = $manifest.Replace("__PLATFORM_SERVING_REPLICAS__", [string]$script:installSettings.ServingReplicas)
+    }
+    if ($normalizedPath.EndsWith("04-backend/identity.yaml")) {
+        $manifest = $manifest.Replace("__PLATFORM_IDENTITY_API_REPLICAS__", [string]$script:installSettings.IdentityApiReplicas)
+    }
+    if ($normalizedPath.EndsWith("04-backend/billing.yaml")) {
+        $manifest = $manifest.Replace("__PLATFORM_BILLING_API_REPLICAS__", [string]$script:installSettings.BillingApiReplicas)
+    }
+    if ($normalizedPath.EndsWith("04-backend/catalog.yaml")) {
+        $manifest = $manifest.Replace("__PLATFORM_CATALOG_API_REPLICAS__", [string]$script:installSettings.CatalogApiReplicas)
+    }
+    if ($normalizedPath.EndsWith("04-backend/inference.yaml")) {
+        $manifest = $manifest.Replace("__PLATFORM_INFERENCE_API_REPLICAS__", [string]$script:installSettings.InferenceApiReplicas)
+        $manifest = $manifest.Replace("__PLATFORM_INFERENCE_WORKER_REPLICAS__", [string]$script:installSettings.InferenceWorkerReplicas)
     }
     if ($normalizedPath.EndsWith("02-database/postgres-statefulset.yaml")) {
         $manifest = $manifest.Replace("__POSTGRES_DB__", (Get-RequiredSetting "POSTGRES_DB"))
@@ -600,27 +651,6 @@ function Remove-LegacyInferenceScheduler {
     )
 }
 
-function Remove-LegacyInferenceQueue {
-    foreach ($deployment in @("inference", "inference-worker")) {
-        Invoke-Kubectl @(
-            "delete", "deployment/$deployment", "-n", $script:namespace,
-            "--ignore-not-found=true", "--cascade=foreground", "--wait=true"
-        )
-    }
-
-    $virtualHost = (Get-RabbitMqConnection).VirtualHost
-    $queueNames = Invoke-Kubectl @(
-        "exec", "rabbitmq-0", "-n", $script:namespace, "--",
-        "rabbitmqctl", "list_queues", "-p", $virtualHost, "--no-table-headers", "name"
-    )
-    if (@($queueNames | Where-Object { $_.Trim() -ceq "inference.requests" }).Count -gt 0) {
-        Invoke-Kubectl @(
-            "exec", "rabbitmq-0", "-n", $script:namespace, "--",
-            "rabbitmqctl", "delete_queue", "inference.requests", "-p", $virtualHost
-        )
-    }
-}
-
 function Apply-Migrations {
     $migrationServices = @("identity", "billing", "catalog")
     $existingJobs = & kubectl --context $script:context get jobs -n $script:namespace -o name
@@ -654,6 +684,8 @@ function Start-Platform {
     Apply-Manifest "02-database/rabbitmq-pvc.yaml"
     Apply-Manifest "02-database/rabbitmq-statefulset.yaml"
     Wait-StatefulSet "rabbitmq"
+    Apply-Manifest "02-database/redis.yaml"
+    Wait-Deployment "redis"
     $timeout = $script:installSettings.RolloutTimeoutSeconds
     Invoke-Kubectl @("rollout", "status", "statefulset/postgres", "-n", $script:namespace, "--timeout=${timeout}s")
     Apply-Manifest "03-model/mlflow.yaml"
@@ -674,7 +706,6 @@ function Start-Platform {
         Invoke-Kubectl @("delete", "deployment/$deployment", "-n", $script:namespace, "--ignore-not-found=true", "--wait=true")
     }
     Remove-LegacyInferenceScheduler
-    Remove-LegacyInferenceQueue
     Apply-Manifest "04-backend/inference.yaml"
     Apply-Manifest "04-backend/serving.yaml"
     Apply-Manifest "05-frontend/frontend-service.yaml"
@@ -684,7 +715,7 @@ function Start-Platform {
     Wait-TraefikNodePort
     Apply-Manifest "06-routing/ingress.yaml"
     Apply-Manifest "07-observability/monitoring.yaml"
-    foreach ($name in @("identity", "billing", "catalog", "inference", "serving", "web")) { Wait-Deployment $name }
+    foreach ($name in @("identity", "billing", "catalog", "catalog-runtime-reconciler", "inference", "inference-worker", "serving", "web")) { Wait-Deployment $name }
     if (Test-DebugMode) {
         Configure-LocalHostname
         Write-Output "Debug UI: http://$($script:installSettings.LocalHostname)"
