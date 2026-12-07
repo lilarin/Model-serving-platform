@@ -2,6 +2,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi_cache.decorator import cache
 from pydantic import ValidationError
 
 from app.dependencies.services import billing_service
@@ -12,6 +13,7 @@ router = APIRouter()
 
 
 @router.get("/pricing", response_model=list[PublicDeploymentPriceResponse])
+@cache()
 async def public_pricing(
     request: Request,
     service: Annotated[BillingService, Depends(billing_service)],
