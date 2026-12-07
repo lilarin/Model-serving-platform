@@ -15,7 +15,7 @@ kind: Deployment
 metadata:
   name: serving
 spec:
-  replicas: 1
+  replicas: __PLATFORM_SERVING_REPLICAS__
   selector:
     matchLabels:
       app: serving
