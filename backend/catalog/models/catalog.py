@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from tortoise import fields
+from tortoise.indexes import Index
 from tortoise.models import Model
 
 
@@ -44,6 +45,7 @@ class DeploymentModel(Model):
     class Meta(Model.Meta):
         schema = "catalog"
         table = "deployments"
+        indexes = (Index(fields=("name",), name="idx_catalog_deployment_name"),)
 
 
 class DeploymentRevisionModel(Model):
