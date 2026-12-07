@@ -15,7 +15,7 @@ kind: Deployment
 metadata:
   name: inference
 spec:
-  replicas: 1
+  replicas: __PLATFORM_INFERENCE_API_REPLICAS__
   selector:
     matchLabels:
       app: inference
@@ -23,6 +23,7 @@ spec:
     metadata:
       labels:
         app: inference
+        component: api
       annotations:
         checksum/config: __PLATFORM_INFERENCE_CONFIG_CHECKSUM__
         checksum/secret: __PLATFORM_INFERENCE_SECRET_CHECKSUM__
@@ -57,3 +58,40 @@ spec:
               path: /
               port: http
             periodSeconds: 10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference-worker
+spec:
+  replicas: __PLATFORM_INFERENCE_WORKER_REPLICAS__
+  selector:
+    matchLabels:
+      app: inference-worker
+      component: worker
+  template:
+    metadata:
+      labels:
+        app: inference-worker
+        component: worker
+      annotations:
+        checksum/config: __PLATFORM_INFERENCE_CONFIG_CHECKSUM__
+        checksum/secret: __PLATFORM_INFERENCE_SECRET_CHECKSUM__
+    spec:
+      containers:
+        - name: inference-worker
+          image: __PLATFORM_INFERENCE_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["python", "main.py", "worker"]
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          envFrom:
+            - configMapRef:
+                name: inference-config
+            - secretRef:
+                name: inference-secrets
