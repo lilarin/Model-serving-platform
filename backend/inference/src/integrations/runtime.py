@@ -5,7 +5,7 @@ from common.schemas.runtime import DeploymentInferenceSnapshot, ReadyRuntime
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from src.schemas.streaming import StreamCompleted, StreamDelta
-from src.schemas.tasks import ChatInput, GenerationParameters, TaskInput, TextInput
+from common.schemas.inference_tasks import ChatInput, GenerationParameters, TaskInput, TextInput
 
 
 class RuntimeMessage(BaseModel):
