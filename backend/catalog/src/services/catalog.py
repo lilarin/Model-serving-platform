@@ -2,6 +2,7 @@ from uuid import UUID
 
 from common.enums.runtime import AdapterSupport, RuntimeReadiness
 from common.schemas.runtime import (
+    DeploymentInferenceContext,
     DeploymentInferenceSnapshot,
     ReadyRuntime,
     RuntimeEndpoint,
@@ -21,6 +22,7 @@ from src.dataclasses.model_summary import ModelSummary, ModelVersionSummary
 from src.dataclasses.runtime import RuntimeConfiguration
 from src.enums.model_runtime import ModelRuntimeState
 from src.exceptions.catalog import (
+    CatalogDeploymentAmbiguous,
     CatalogDeploymentNotFound,
     CatalogRuntimeUnavailable,
 )
@@ -107,3 +109,19 @@ class CatalogService:
             )
         except (ValidationError, ValueError) as error:
             raise CatalogRuntimeUnavailable(str(deployment_id)) from error
+
+    async def inference_context(
+        self, tenant_id: UUID, deployment_name: str
+    ) -> DeploymentInferenceContext:
+        matches = await self._repository.tenant_deployments_by_name(
+            tenant_id, deployment_name
+        )
+        if not matches:
+            raise CatalogDeploymentNotFound(deployment_name)
+        if len(matches) > 1:
+            raise CatalogDeploymentAmbiguous(deployment_name)
+        deployment = matches[0]
+        snapshot = await self.inference_snapshot(tenant_id, deployment.deployment_id)
+        return DeploymentInferenceContext(
+            schema_version="v1", snapshot=snapshot, capabilities=deployment.capabilities
+        )
