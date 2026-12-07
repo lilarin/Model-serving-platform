@@ -40,12 +40,12 @@ New accounts receive the `CLIENT` role. Administrative features require an exist
 
 - [Identity](backend/identity/) owns accounts, workspace identity, roles, and API-key issuance and validation.
 - [Catalog](backend/catalog/) owns registered model versions, deployments, runtime settings, and deployment
-  availability.
+  availability. Its HTTP API and Kubernetes runtime reconciler run as separate workloads.
 - [Billing](backend/billing/) owns token rates, workspace wallets, reservations, usage records, and settlement.
 - [Serving](backend/serving/) owns the OpenAI-compatible API, validates model requests, and coordinates Identity,
   Catalog, Billing, and Inference over their service APIs and RabbitMQ.
-- [Inference](backend/inference/) consumes generation requests, calls the model runtime, and reserves, settles, or
-  releases usage through Billing.
+- [Inference](backend/inference/) exposes the trial request API and runs RabbitMQ workers that call the model runtime
+  and reserve, settle, or release usage through Billing. Its API and worker use the same image in separate workloads.
 
 ```mermaid
 flowchart LR
@@ -54,10 +54,12 @@ flowchart LR
     Ingress[Traefik Ingress]
     Web[Frontend]
     Identity[Identity]
-    Catalog[Catalog]
+    CatalogAPI[Catalog API]
+    CatalogReconciler[Catalog runtime reconciler]
     Billing[Billing]
     Serving[Serving API]
-    Inference[Inference API and worker]
+    InferenceAPI[Inference API]
+    InferenceWorker[Inference worker]
     Rabbit[(RabbitMQ)]
     Postgres[(PostgreSQL)]
     Runtime[Model runtime]
@@ -68,27 +70,32 @@ flowchart LR
     Ingress -->|/| Web
     Ingress -->|shared request limits| Redis[(Redis)]
     Serving -->|workspace API request limit| Redis
-    Inference -->|workspace API request limit| Redis
+    InferenceAPI -->|workspace API request limit| Redis
     Billing -->|pricing cache| Redis
     Ingress -->|/v1/*| Serving
     Ingress -->|/api/v1/auth/* and /api/v1/api-keys| Identity
-    Ingress -->|/api/v1/deployments* and /api/v1/admin/model-runtimes*| Catalog
+    Ingress -->|/api/v1/deployments* and /api/v1/admin/model-runtimes*| CatalogAPI
     Ingress -->|/api/v1/billing/*, /api/v1/pricing, /api/v1/admin/rates, /api/v1/admin/tenant-wallets, /api/v1/admin/tenants/*, /api/v1/admin/deployments/*/rate| Billing
-    Ingress -->|/api/v1/tasks/try and /api/v1/docs| Inference
+    Ingress -->|/api/v1/tasks/try and /api/v1/docs| InferenceAPI
     Serving -->|API-key resolution| Identity
-    Serving -->|deployments, snapshots, tokenization| Catalog
+    Serving -->|deployments, snapshots, tokenization| CatalogAPI
     Serving -->|published rates for /v1/models| Billing
     Serving <-->|persistent request, temporary reply queue| Rabbit
-    Rabbit -->|generation request| Inference
-    Inference -->|reserve, settle, release| Billing
-    Inference -->|generation| Runtime
-    Catalog -->|deployment lifecycle| Runtime
-    Catalog --> MLflow
-    Catalog -->|admin identity checks| Identity
+    InferenceAPI -->|API-key resolution| Identity
+    InferenceAPI -->|deployment validation, tokenization| CatalogAPI
+    InferenceAPI <-->|trial request and reply| Rabbit
+    Rabbit -->|generation request| InferenceWorker
+    InferenceWorker -->|reserve, settle, release| Billing
+    InferenceWorker -->|generation| Runtime
+    CatalogAPI -->|admin identity checks| Identity
+    CatalogReconciler -->|reads desired runtime state| Postgres
+    CatalogReconciler -->|deployment lifecycle| Runtime
+    CatalogReconciler --> MLflow
     Billing -->|tenant lookup| Identity
-    Billing -->|deployment rates and directory| Catalog
+    Billing -->|deployment rates and directory| CatalogAPI
     Identity --> Postgres
-    Catalog --> Postgres
+    CatalogAPI --> Postgres
+    CatalogReconciler --> Postgres
     Billing --> Postgres
 ```
 
