@@ -16,6 +16,11 @@ metadata:
   name: serving
 spec:
   replicas: __PLATFORM_SERVING_REPLICAS__
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: serving
@@ -27,6 +32,7 @@ spec:
         checksum/config: __PLATFORM_SERVING_CONFIG_CHECKSUM__
         checksum/secret: __PLATFORM_SERVING_SECRET_CHECKSUM__
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: serving
           image: __PLATFORM_SERVING_IMAGE__
@@ -47,13 +53,27 @@ spec:
                 name: serving-config
             - secretRef:
                 name: serving-secrets
+          env:
+            - name: DEBUG
+              value: "false"
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /
               port: http
             periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /
               port: http
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3

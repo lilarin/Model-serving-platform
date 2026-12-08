@@ -16,6 +16,11 @@ metadata:
   name: inference
 spec:
   replicas: __PLATFORM_INFERENCE_API_REPLICAS__
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: inference
@@ -28,6 +33,7 @@ spec:
         checksum/config: __PLATFORM_INFERENCE_CONFIG_CHECKSUM__
         checksum/secret: __PLATFORM_INFERENCE_SECRET_CHECKSUM__
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: inference
           image: __PLATFORM_INFERENCE_IMAGE__
@@ -48,16 +54,30 @@ spec:
                 name: inference-config
             - secretRef:
                 name: inference-secrets
+          env:
+            - name: DEBUG
+              value: "false"
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /
               port: http
             periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /
               port: http
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -65,6 +85,11 @@ metadata:
   name: inference-worker
 spec:
   replicas: __PLATFORM_INFERENCE_WORKER_REPLICAS__
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: inference-worker
@@ -78,6 +103,7 @@ spec:
         checksum/config: __PLATFORM_INFERENCE_CONFIG_CHECKSUM__
         checksum/secret: __PLATFORM_INFERENCE_SECRET_CHECKSUM__
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: inference-worker
           image: __PLATFORM_INFERENCE_IMAGE__

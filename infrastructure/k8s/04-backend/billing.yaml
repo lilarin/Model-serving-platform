@@ -16,6 +16,11 @@ metadata:
   name: billing
 spec:
   replicas: __PLATFORM_BILLING_API_REPLICAS__
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: billing
@@ -27,6 +32,7 @@ spec:
         checksum/config: __PLATFORM_BILLING_CONFIG_CHECKSUM__
         checksum/secret: __PLATFORM_BILLING_SECRET_CHECKSUM__
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: billing
           image: __PLATFORM_BILLING_IMAGE__
@@ -45,13 +51,27 @@ spec:
                 name: billing-config
             - secretRef:
                 name: billing-secrets
+          env:
+            - name: DEBUG
+              value: "false"
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /
               port: http
             periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /
               port: http
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
