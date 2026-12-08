@@ -11,6 +11,10 @@ $hostname = [string]$installSettings.LocalHostname
 if ([System.Uri]::CheckHostName($hostname) -ne [System.UriHostNameType]::Dns) {
     throw "LocalHostname in infrastructure/local/settings.psd1 must be a DNS hostname."
 }
+$grafanaHostname = [string]$installSettings.GrafanaHostname
+if ([System.Uri]::CheckHostName($grafanaHostname) -ne [System.UriHostNameType]::Dns) {
+    throw "GrafanaHostname in infrastructure/local/settings.psd1 must be a DNS hostname."
+}
 $port = [int]$installSettings.KubernetesIngressNodePort
 if ($port -lt 30000 -or $port -gt 32767) {
     throw "KubernetesIngressNodePort in infrastructure/local/settings.psd1 must be a Kubernetes NodePort (30000-32767)."
@@ -24,10 +28,13 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 
 $hostsFile = Join-Path $env:SystemRoot "System32\drivers\etc\hosts"
-$escapedHostname = [regex]::Escape($hostname)
-$existing = Select-String -LiteralPath $hostsFile -Pattern "^\s*\S+\s+$escapedHostname(?:\s|$)"
-if ($existing -and $existing.Line -notmatch "^\s*127\.0\.0\.1\s+$escapedHostname(?:\s|$)") {
-    throw "$hostname already maps to a different address in the Windows hosts file."
+$hostnames = @($hostname, $grafanaHostname) | Select-Object -Unique
+foreach ($name in $hostnames) {
+    $escapedName = [regex]::Escape($name)
+    $existing = Select-String -LiteralPath $hostsFile -Pattern "^\s*\S+\s+$escapedName(?:\s|$)"
+    if ($existing -and $existing.Line -notmatch "^\s*127\.0\.0\.1\s+$escapedName(?:\s|$)") {
+        throw "$name already maps to a different address in the Windows hosts file."
+    }
 }
 $proxyKey = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey(
     "SYSTEM\CurrentControlSet\Services\PortProxy\v4tov4\tcp"
@@ -49,14 +56,18 @@ if (-not $target) {
     }
 }
 
-if (-not $existing) {
-    $content = [System.IO.File]::ReadAllText($hostsFile)
-    $prefix = if ($content.EndsWith("`n")) { "" } else { "`r`n" }
-    [System.IO.File]::AppendAllText(
-        $hostsFile,
-        "${prefix}127.0.0.1`t$hostname`r`n",
-        [System.Text.Encoding]::ASCII
-    )
+foreach ($name in $hostnames) {
+    $escapedName = [regex]::Escape($name)
+    $existing = Select-String -LiteralPath $hostsFile -Pattern "^\s*\S+\s+$escapedName(?:\s|$)"
+    if (-not $existing) {
+        $content = [System.IO.File]::ReadAllText($hostsFile)
+        $prefix = if ($content.EndsWith("`n")) { "" } else { "`r`n" }
+        [System.IO.File]::AppendAllText(
+            $hostsFile,
+            "${prefix}127.0.0.1`t$name`r`n",
+            [System.Text.Encoding]::ASCII
+        )
+    }
 }
 
 if ($target -ne $desiredTarget) {

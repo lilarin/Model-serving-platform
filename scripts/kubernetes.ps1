@@ -250,7 +250,6 @@ function Assert-StartConfiguration {
             throw "$name in infrastructure/local/settings.psd1 must be a positive integer."
         }
     }
-
     foreach ($fileName in @(
         "02-database/postgres-service.yaml", "02-database/postgres-statefulset.yaml",
         "02-database/redis.yaml",
@@ -261,6 +260,8 @@ function Assert-StartConfiguration {
         "04-backend/inference.yaml", "04-backend/serving.yaml", "05-frontend/frontend-service.yaml",
         "05-frontend/frontend-deployment.yaml",
         "06-routing/ingress.yaml", "06-routing/traefik.yaml",
+        "07-observability/runtime-rbac.yaml",
+        "07-observability/monitoring.yaml",
         "00-namespaces/namespaces.yaml"
     )) {
         $null = Render-Manifest (Join-Path $manifestRoot $fileName)
@@ -416,6 +417,7 @@ function Render-Manifest([string]$Path) {
     $manifest = $manifest.Replace("__PLATFORM_SERVICE_PORT__", [string]$script:installSettings.ServicePort)
     $manifest = $manifest.Replace("__PLATFORM_KUBERNETES_NAMESPACE__", $script:namespace)
     $manifest = $manifest.Replace("__PLATFORM_CATALOG_KUBERNETES_RUNTIME_NAMESPACE__", $script:runtimeNamespace)
+    $manifest = $manifest.Replace("__PLATFORM_GRAFANA_HOSTNAME__", [string]$script:installSettings.GrafanaHostname)
     $imagePlaceholders = @{
         identity = "IDENTITY"; billing = "BILLING"; catalog = "CATALOG"; inference = "INFERENCE"
         'serving' = "SERVING"; web = "WEB"
@@ -714,6 +716,7 @@ function Start-Platform {
     Apply-TraefikConfiguration
     Wait-TraefikNodePort
     Apply-Manifest "06-routing/ingress.yaml"
+    Apply-Manifest "07-observability/runtime-rbac.yaml" $script:runtimeNamespace
     Apply-Manifest "07-observability/monitoring.yaml"
     foreach ($name in @("identity", "billing", "catalog", "catalog-runtime-reconciler", "inference", "inference-worker", "serving", "web")) { Wait-Deployment $name }
     if (Test-DebugMode) {

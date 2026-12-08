@@ -5,10 +5,11 @@
     ServicePort = 8000
     PostgresPublishPort = 5432
     LocalHostname = 'platform.test'
+    GrafanaHostname = 'grafana.platform.test'
     KubernetesIngressNodePort = 30443
     GpuDriverLibraryPath = ''
     K3dVersion = "5.9.0"
-    ImageTag = "0.1.18"
+    ImageTag = "0.1.19"
     MlflowImage = "ghcr.io/mlflow/mlflow:v3.18.0-full"
     MlflowArtifactStorageSize = "100Gi"
     RabbitMqImage = "rabbitmq:4.4.1-management-alpine"
