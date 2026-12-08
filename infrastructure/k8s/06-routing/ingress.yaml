@@ -121,6 +121,13 @@ spec:
                 name: inference
                 port:
                   name: http
+          - path: /v1/
+            pathType: Prefix
+            backend:
+              service:
+                name: serving
+                port:
+                  name: http
           - path: /openapi.json
             pathType: Exact
             backend:
@@ -154,6 +161,24 @@ spec:
                 name: serving
                 port:
                   name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: platform-grafana
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: __PLATFORM_GRAFANA_HOSTNAME__
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  number: 3000
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
